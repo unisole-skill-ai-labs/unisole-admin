@@ -17,7 +17,7 @@ Modern, intuitive administrative dashboard for the [Unisole Engine](https://gith
 
 ### Prerequisites
 
-Requires the Engine API running (default `http://localhost:3000`):
+Requires the Engine API running (default `http://localhost:3000`). Set `VITE_API_URL=http://localhost:3000` in `.env.local` if using a non-default port.
 
 ```sh
 npm install

@@ -39,3 +39,8 @@ Verification = `npm run build` + browser check.
 ## API Conventions
 
 All admin operations talk to `/api/admin/*` prefixed routes with `Authorization: Bearer <token>` headers attached automatically via `fetchBaseQuery` in `src/store.js`.
+
+## Environment Variables
+
+- `VITE_API_URL` / `VITE_API_BASE_URL`: Base URL of `unisole-engine` (defaults to `http://localhost:3000` locally).
+- Never commit `.env` or `.env.local` files; use `.env.example` as a template.
