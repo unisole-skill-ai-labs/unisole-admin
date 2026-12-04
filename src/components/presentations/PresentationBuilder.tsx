@@ -50,6 +50,7 @@ import { SANJAULI_COLLEGE_PPT_SLIDES } from "../../data/sanjauliDeck";
 import { SUNNI_COLLEGE_PPT_SLIDES } from "../../data/sunniDeck";
 import { AI_TRAINING_ROADSHOW_DECK_SLIDES } from "../../data/aiTrainingRoadshowDeck";
 import { SEEMA_COLLEGE_ROADSHOW_DECK_SLIDES } from "../../data/seemaRoadshowDeck";
+import { ARKI_COLLEGE_ROADSHOW_DECK_SLIDES } from "../../data/arkiRoadshowDeck";
 import { VGC_MANDI_ROADSHOW_DECK_SLIDES } from "../../data/vgcMandiRoadshowDeck";
 
 interface PresentationBuilderProps {
@@ -819,6 +820,24 @@ export default function PresentationBuilder({ baseUrl }: PresentationBuilderProp
     setStepTestIndex(999);
   };
 
+  const handleLoadArkiTemplate = () => {
+    if (
+      slides.length > 0 &&
+      !window.confirm(
+        "Are you sure you want to load the 27-slide AI Training Program Roadshow Deck (Government College Arki)? This will replace current slides."
+      )
+    ) {
+      return;
+    }
+    setTitle("AI Training Program Roadshow (Government College Arki)");
+    setDescription(
+      "27-slide industrial training cum internship roadshow presentation for Government College Arki featuring Ajay Mokta, leadership team, 90s vs 20s environment shift, 570M private job landscape, career capital, 7-stage product development cycle, cheap vs valuable skills, 100-to-4 hiring funnel, and Agentic AI boom."
+    );
+    setSlides(ARKI_COLLEGE_ROADSHOW_DECK_SLIDES);
+    setActiveSlideIndex(0);
+    setStepTestIndex(999);
+  };
+
   const handleLoadTheogTemplate = () => {
     if (
       slides.length > 0 &&
@@ -1063,6 +1082,17 @@ export default function PresentationBuilder({ baseUrl }: PresentationBuilderProp
           >
             <Sparkles className="w-3.5 h-3.5 text-purple-400" />
             <span className="hidden sm:inline">Load Seema Roadshow (27 Slides)</span>
+          </Button>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleLoadArkiTemplate}
+            className="border-indigo-500/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center gap-1.5 font-bold"
+            title="Load the 27-slide AI Training Program Roadshow Deck for Government College Arki"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+            <span className="hidden sm:inline">Load Arki Roadshow (27 Slides)</span>
           </Button>
 
           <Button
