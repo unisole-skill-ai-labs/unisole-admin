@@ -27,6 +27,7 @@ import LiveAudiencePage from "./pages/live/LiveAudiencePage";
 import JoinSessionPage from "./pages/live/JoinSessionPage";
 import SurveysPage from "./pages/admin/SurveysPage";
 import SurveyDetailPage from "./pages/admin/SurveyDetailPage";
+import CertificatesPage from "./pages/admin/CertificatesPage";
 
 import PermissionGuard from "./components/auth/PermissionGuard";
 
@@ -207,6 +208,14 @@ export default function App() {
             element={
               <PermissionGuard permission="students:manage">
                 <StudentsPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="certificates"
+            element={
+              <PermissionGuard permission="students:manage">
+                <CertificatesPage />
               </PermissionGuard>
             }
           />
