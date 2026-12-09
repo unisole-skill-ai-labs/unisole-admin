@@ -6,6 +6,7 @@ import RequireAdminAuth from "./components/auth/RequireAdminAuth";
 import AdminShell from "./components/layout/AdminShell";
 import DashboardPage from "./pages/admin/DashboardPage";
 import PathwaysPage from "./pages/admin/PathwaysPage";
+import InternshipCoursesPage from "./pages/admin/InternshipCoursesPage";
 import CurriculumPage from "./pages/admin/CurriculumPage";
 import CollegesPage from "./pages/admin/CollegesPage";
 import StudentsPage from "./pages/admin/StudentsPage";
@@ -142,6 +143,14 @@ export default function App() {
             element={
               <PermissionGuard permission="curriculum:view">
                 <PathwaysPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="internship-courses"
+            element={
+              <PermissionGuard permission="curriculum:view">
+                <InternshipCoursesPage />
               </PermissionGuard>
             }
           />
