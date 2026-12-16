@@ -112,6 +112,11 @@ export const adminApi = createApi({
       },
       providesTags: ["Students"],
     }),
+    getStudentDetails: build.query({
+      query: ({ baseUrl, id }: { baseUrl: string; id: string }) =>
+        `${baseUrl}/api/admin/students/${id}/details`,
+      providesTags: ["Students", "Enrollments"],
+    }),
     createStudent: build.mutation({
       query: ({ baseUrl, body }) => ({
         url: `${baseUrl}/api/admin/students`,
@@ -1342,6 +1347,7 @@ export const {
   useUpdateSurveyMutation,
   // Students & Mentorship
   useGetStudentsQuery,
+  useGetStudentDetailsQuery,
   useCreateStudentMutation,
   useUpdateStudentMutation,
   useDeleteStudentMutation,
