@@ -10,6 +10,7 @@ import {
   useCreateEnrollmentMutation,
   useUpdateEnrollmentMutation,
   useManualGrantEnrollmentMutation,
+  useUpdateEnrollmentPayLaterMutation,
   useGetPathwaysQuery,
   useGetAdminMentorsQuery,
   useAssignMentorMutation,
@@ -598,6 +599,7 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
   const [manualGrantEnrollment, { isLoading: isGranting }] = useManualGrantEnrollmentMutation();
   const [createEnrollment, { isLoading: isCreating }] = useCreateEnrollmentMutation();
   const [updateEnrollment, { isLoading: isUpdating }] = useUpdateEnrollmentMutation();
+  const [updateEnrollmentPayLater, { isLoading: isUpdatingPayLater }] = useUpdateEnrollmentPayLaterMutation();
 
   const [search, setSearch] = useState("");
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -609,6 +611,7 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
       return {
         ...item.enrollment,
         user: item.user,
+        order: item.order,
       };
     }
     return item;
@@ -631,35 +634,50 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
     );
   });
 
-  const handleCreate = async (formData: { userId: string; itemId: string; itemType: string }) => {
+  const handleCreate = async (formData: {
+    userId?: string;
+    phone?: string;
+    studentName?: string;
+    itemId: string;
+    itemType: string;
+    paymentMode: "FREE" | "CASH_PAID" | "PAY_LATER";
+    dueDate?: string;
+    amountPaise?: number;
+  }) => {
     try {
       await manualGrantEnrollment({
         baseUrl,
         body: {
-          userId: formData.userId,
+          userId: formData.userId || undefined,
+          phone: formData.phone || undefined,
+          studentName: formData.studentName || undefined,
           itemType: formData.itemType || "PATHWAY",
           itemId: formData.itemId,
+          paymentMode: formData.paymentMode,
+          dueDate: formData.dueDate || undefined,
+          amountPaise: formData.amountPaise,
           source: "ADMIN_MANUAL",
         },
       }).unwrap();
-    } catch {
-      await createEnrollment({
-        baseUrl,
-        body: {
-          userId: formData.userId,
-          itemType: formData.itemType || "PATHWAY",
-          itemId: formData.itemId,
-          pathwayId: formData.itemId,
-        },
-      }).unwrap();
+      setShowCreateModal(false);
+      refetch();
+    } catch (err: any) {
+      alert("Failed to grant access: " + (err?.data?.error || err?.message || "Unknown error"));
     }
-    setShowCreateModal(false);
-    refetch();
   };
 
   const handleUpdate = async (formData: any) => {
-    await updateEnrollment({ baseUrl, id: editingEnrollment.id, body: formData }).unwrap();
+    if (formData.payLaterAction) {
+      await updateEnrollmentPayLater({
+        baseUrl,
+        id: editingEnrollment.id,
+        body: formData.payLaterAction,
+      }).unwrap();
+    } else {
+      await updateEnrollment({ baseUrl, id: editingEnrollment.id, body: formData }).unwrap();
+    }
     setEditingEnrollment(null);
+    refetch();
   };
 
   return (
@@ -737,9 +755,21 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
                         </div>
                       </td>
                       <td className="py-3.5 px-4">
-                        <Badge variant={e.status === "ACTIVE" ? "emerald" : "default"} size="sm">
-                          {e.status}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant={e.status === "ACTIVE" ? "emerald" : "default"} size="sm">
+                            {e.status}
+                          </Badge>
+                          {e.order?.isPayLater && e.order?.status === "PENDING" && (
+                            <Badge variant="amber" size="sm">
+                              Pay Later{e.order.dueDate ? ` (Due: ${new Date(e.order.dueDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" })})` : ""}
+                            </Badge>
+                          )}
+                          {e.order?.isPayLater && e.order?.status === "PAID" && (
+                            <Badge variant="brand" size="sm">
+                              Pay Later · PAID
+                            </Badge>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 text-zinc-400 font-mono text-[11px]">
                         {e.enrolledAt ? new Date(e.enrolledAt).toLocaleDateString("en-IN") : "—"}
@@ -769,7 +799,7 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
       {editingEnrollment && (
         <EditEnrollmentModal
           enrollment={editingEnrollment}
-          isLoading={isUpdating}
+          isLoading={isUpdating || isUpdatingPayLater}
           onClose={() => setEditingEnrollment(null)}
           onSave={handleUpdate}
         />
@@ -814,11 +844,26 @@ function CreateEnrollmentModal({
   pathways: any[];
   isLoading: boolean;
   onClose: () => void;
-  onSave: (data: { userId: string; itemId: string; itemType: string }) => void;
+  onSave: (data: {
+    userId?: string;
+    phone?: string;
+    studentName?: string;
+    itemId: string;
+    itemType: string;
+    paymentMode: "FREE" | "CASH_PAID" | "PAY_LATER";
+    dueDate?: string;
+    amountPaise?: number;
+  }) => void;
 }) {
+  const [entryMode, setEntryMode] = useState<"EXISTING" | "PHONE">("EXISTING");
   const [userId, setUserId] = useState("");
+  const [phone, setPhone] = useState("");
+  const [studentName, setStudentName] = useState("");
   const [selectedPathwayId, setSelectedPathwayId] = useState("");
   const [learnerFilter, setLearnerFilter] = useState("");
+  const [paymentMode, setPaymentMode] = useState<"FREE" | "CASH_PAID" | "PAY_LATER">("PAY_LATER");
+  const [dueDate, setDueDate] = useState("");
+  const [amountRupees, setAmountRupees] = useState("");
 
   const filteredStudents = students.filter((s: any) => {
     if (!learnerFilter.trim()) return true;
@@ -834,54 +879,126 @@ function CreateEnrollmentModal({
     (p: any) => p.id === selectedPathwayId || p.slug === selectedPathwayId
   );
 
+  const handlePathwayChange = (nextId: string) => {
+    setSelectedPathwayId(nextId);
+    const p = pathways.find((x: any) => x.id === nextId || x.slug === nextId);
+    if (p?.pricePaise && Number(p.pricePaise) > 0) {
+      setAmountRupees(String(Math.round(Number(p.pricePaise) / 100)));
+    } else {
+      setAmountRupees("");
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!userId || !selectedPathwayId) return;
+    if (!selectedPathwayId) return;
+    if (entryMode === "EXISTING" && !userId) return;
+    if (entryMode === "PHONE" && phone.replace(/\D/g, "").length !== 10) return;
+    if (paymentMode === "PAY_LATER" && !dueDate) return;
+
+    const parsedRupees = Number(amountRupees);
+    const amountPaise =
+      paymentMode !== "FREE" && !isNaN(parsedRupees) && parsedRupees > 0
+        ? Math.round(parsedRupees * 100)
+        : undefined;
+
     onSave({
-      userId,
+      userId: entryMode === "EXISTING" ? userId : undefined,
+      phone: entryMode === "PHONE" ? phone.replace(/\D/g, "") : undefined,
+      studentName: entryMode === "PHONE" ? studentName.trim() || undefined : undefined,
       itemId: selectedPathwayId,
       itemType: "PATHWAY",
+      paymentMode,
+      dueDate: paymentMode === "PAY_LATER" ? dueDate : undefined,
+      amountPaise,
     });
   };
 
   return (
     <Modal isOpen={true} onClose={onClose} title="Grant Pathway Access" maxWidth="max-w-md">
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-            Select Learner ({students.length} available)
-          </label>
-          {students.length > 5 && (
-            <input
-              type="text"
-              placeholder="Search learner name or phone..."
-              value={learnerFilter}
-              onChange={(e) => setLearnerFilter(e.target.value)}
-              className="w-full mb-1.5 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs"
-            />
-          )}
-          <select
-            value={userId}
-            onChange={(e) => setUserId(e.target.value)}
-            className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium"
-            required
+        <div className="flex rounded-xl bg-zinc-100 dark:bg-zinc-950 p-1 text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => setEntryMode("EXISTING")}
+            className={`flex-1 py-1.5 rounded-lg transition-colors ${entryMode === "EXISTING" ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs" : "text-zinc-500"}`}
           >
-            <option value="">Choose learner account...</option>
-            {filteredStudents.map((s: any) => (
-              <option key={s.id} value={s.id}>
-                {s.name || "Learner"} ({formatPhone(s.phone)})
-              </option>
-            ))}
-          </select>
+            Existing Learner
+          </button>
+          <button
+            type="button"
+            onClick={() => setEntryMode("PHONE")}
+            className={`flex-1 py-1.5 rounded-lg transition-colors ${entryMode === "PHONE" ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs" : "text-zinc-500"}`}
+          >
+            Enter Mobile Number
+          </button>
         </div>
+
+        {entryMode === "EXISTING" ? (
+          <div>
+            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+              Select Learner ({students.length} available)
+            </label>
+            {students.length > 5 && (
+              <input
+                type="text"
+                placeholder="Search learner name or phone..."
+                value={learnerFilter}
+                onChange={(e) => setLearnerFilter(e.target.value)}
+                className="w-full mb-1.5 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs"
+              />
+            )}
+            <select
+              value={userId}
+              onChange={(e) => setUserId(e.target.value)}
+              className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium"
+              required
+            >
+              <option value="">Choose learner account...</option>
+              {filteredStudents.map((s: any) => (
+                <option key={s.id} value={s.id}>
+                  {s.name || "Learner"} ({formatPhone(s.phone)})
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                WhatsApp / Mobile Number (10 digits)
+              </label>
+              <input
+                type="tel"
+                placeholder="e.g. 9876543210"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-mono"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                Student Name (if new account)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Rahul Sharma"
+                value={studentName}
+                onChange={(e) => setStudentName(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs"
+              />
+            </div>
+          </div>
+        )}
 
         <div>
           <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-            Select Pathway (From Database Table: {pathways.length} active)
+            Select Pathway / Internship Topic ({pathways.length} active)
           </label>
           <select
             value={selectedPathwayId}
-            onChange={(e) => setSelectedPathwayId(e.target.value)}
+            onChange={(e) => handlePathwayChange(e.target.value)}
             className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold"
             required
           >
@@ -894,19 +1011,61 @@ function CreateEnrollmentModal({
           </select>
         </div>
 
+        <div>
+          <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+            Payment Mode
+          </label>
+          <select
+            value={paymentMode}
+            onChange={(e) => setPaymentMode(e.target.value as any)}
+            className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold"
+          >
+            <option value="PAY_LATER">Pay Later (Student pays later via Razorpay / Cash)</option>
+            <option value="CASH_PAID">Paid (Cash / Offline received)</option>
+            <option value="FREE">Free / Sponsored (₹0)</option>
+          </select>
+        </div>
+
+        {paymentMode !== "FREE" && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                Fee Amount (₹)
+              </label>
+              <input
+                type="number"
+                min="1"
+                placeholder="e.g. 988"
+                value={amountRupees}
+                onChange={(e) => setAmountRupees(e.target.value)}
+                className="w-full px-3 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-mono"
+              />
+            </div>
+            {paymentMode === "PAY_LATER" && (
+              <div>
+                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Promised Payment Date
+                </label>
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-mono"
+                  required
+                />
+              </div>
+            )}
+          </div>
+        )}
+
         {selectedPathway && (
           <div className="p-3 bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50 rounded-xl text-xs space-y-1">
             <div className="font-bold text-indigo-900 dark:text-indigo-200">
               {selectedPathway.title}
             </div>
             <div className="text-[11px] text-indigo-700 dark:text-indigo-300 font-mono">
-              ID: {selectedPathway.id} • Slug: /{selectedPathway.slug} • Status: {selectedPathway.status || "ACTIVE"}
+              ID: {selectedPathway.id} • Status: {selectedPathway.status || "ACTIVE"}
             </div>
-            {(selectedPathway.shortDescription || selectedPathway.description) && (
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">
-                {selectedPathway.shortDescription || selectedPathway.description}
-              </div>
-            )}
           </div>
         )}
 
@@ -924,23 +1083,77 @@ function CreateEnrollmentModal({
 }
 function EditEnrollmentModal({ enrollment, isLoading, onClose, onSave }: any) {
   const [status, setStatus] = useState(enrollment?.status || "ACTIVE");
+  const isPayLater = Boolean(enrollment?.order?.isPayLater);
+  const isPending = enrollment?.order?.status === "PENDING";
+  const initialDate = enrollment?.order?.dueDate ? String(enrollment.order.dueDate).slice(0, 10) : "";
+  const [dueDate, setDueDate] = useState(initialDate);
 
   return (
-    <Modal isOpen={true} onClose={onClose} title="Update Enrollment Status" maxWidth="max-w-md">
-      <form onSubmit={(e) => { e.preventDefault(); onSave({ status }); }} className="space-y-4">
-        <div>
-          <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">Enrollment Status</label>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold">
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="EXPIRED">EXPIRED</option>
-            <option value="CANCELLED">CANCELLED</option>
-          </select>
-        </div>
-        <div className="pt-2 flex justify-end gap-2 border-t border-zinc-100 dark:border-zinc-800">
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" size="sm" loading={isLoading}>Update Status</Button>
-        </div>
-      </form>
+    <Modal isOpen={true} onClose={onClose} title="Update Enrollment & Dues" maxWidth="max-w-md">
+      <div className="space-y-4">
+        {isPayLater && (
+          <div className="p-3.5 rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/20 space-y-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-amber-800 dark:text-amber-300">Pay Later Fee Status</span>
+              <Badge variant={isPending ? "amber" : "emerald"} size="sm">
+                {enrollment.order.status}
+              </Badge>
+            </div>
+            {isPending && (
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Update Due Date
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="date"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                      className="flex-1 px-3 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-mono"
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={isLoading}
+                      disabled={!dueDate}
+                      onClick={() => onSave({ payLaterAction: { dueDate } })}
+                    >
+                      Save Date
+                    </Button>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  loading={isLoading}
+                  onClick={() => onSave({ payLaterAction: { markAsPaid: true } })}
+                  className="w-full"
+                >
+                  Mark as Paid (Cash / Offline)
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+
+        <form onSubmit={(e) => { e.preventDefault(); onSave({ status }); }} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">Enrollment Status</label>
+            <select value={status} onChange={(e) => setStatus(e.target.value)} className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold">
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="EXPIRED">EXPIRED</option>
+              <option value="CANCELLED">CANCELLED</option>
+            </select>
+          </div>
+          <div className="pt-2 flex justify-end gap-2 border-t border-zinc-100 dark:border-zinc-800">
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+            <Button type="submit" variant="primary" size="sm" loading={isLoading}>Update Status</Button>
+          </div>
+        </form>
+      </div>
     </Modal>
   );
 }

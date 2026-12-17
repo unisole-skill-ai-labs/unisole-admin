@@ -514,7 +514,15 @@ export const adminApi = createApi({
         method: "POST",
         body,
       }),
-      invalidatesTags: ["Enrollments"],
+      invalidatesTags: ["Enrollments", "Students", "Payments", "Orders"],
+    }),
+    updateEnrollmentPayLater: build.mutation({
+      query: ({ baseUrl, id, body }: { baseUrl: string; id: string; body: { dueDate?: string; markAsPaid?: boolean; notes?: string } }) => ({
+        url: `${baseUrl}/api/admin/enrollments/${id}/pay-later`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["Enrollments", "Students", "Payments", "Orders"],
     }),
     revokeEnrollment: build.mutation({
       query: ({ baseUrl, id }) => ({
@@ -1407,6 +1415,7 @@ export const {
   useCreateEnrollmentMutation,
   useUpdateEnrollmentMutation,
   useManualGrantEnrollmentMutation,
+  useUpdateEnrollmentPayLaterMutation,
   useRevokeEnrollmentMutation,
   // Payments & Financial Orders Suite
   useGetPaymentsQuery,
