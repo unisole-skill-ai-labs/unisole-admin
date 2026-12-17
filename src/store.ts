@@ -485,6 +485,7 @@ export const adminApi = createApi({
             return {
               ...item.enrollment,
               user: item.user,
+              order: item.order,
             };
           }
           return item;

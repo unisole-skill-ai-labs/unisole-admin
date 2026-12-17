@@ -861,10 +861,33 @@ function CreateEnrollmentModal({
   const [learnerSearch, setLearnerSearch] = useState("");
   const [learnerDropdownOpen, setLearnerDropdownOpen] = useState(false);
   const [selectedPathwayId, setSelectedPathwayId] = useState("");
+  const [pathwaySearch, setPathwaySearch] = useState("");
+  const [pathwayDropdownOpen, setPathwayDropdownOpen] = useState(false);
   const [paymentMode, setPaymentMode] = useState<"FREE" | "CASH_PAID" | "PAY_LATER">("PAY_LATER");
+  const [paymentModeDropdownOpen, setPaymentModeDropdownOpen] = useState(false);
   const [dueDate, setDueDate] = useState("");
   const [amountRupees, setAmountRupees] = useState("");
   const dueDateInputRef = React.useRef<HTMLInputElement>(null);
+  const learnerBoxRef = React.useRef<HTMLDivElement>(null);
+  const pathwayBoxRef = React.useRef<HTMLDivElement>(null);
+  const paymentModeBoxRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (learnerBoxRef.current && !learnerBoxRef.current.contains(target)) {
+        setLearnerDropdownOpen(false);
+      }
+      if (pathwayBoxRef.current && !pathwayBoxRef.current.contains(target)) {
+        setPathwayDropdownOpen(false);
+      }
+      if (paymentModeBoxRef.current && !paymentModeBoxRef.current.contains(target)) {
+        setPaymentModeDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   const selectedStudent = students.find((s: any) => s.id === userId) || null;
   const typedDigits = learnerSearch.replace(/\D/g, "");
@@ -884,14 +907,33 @@ function CreateEnrollmentModal({
     (p: any) => p.id === selectedPathwayId || p.slug === selectedPathwayId
   );
 
+  const filteredPathways = pathways.filter((p: any) => {
+    const term = pathwaySearch.trim().toLowerCase();
+    if (!term) return true;
+    return (
+      p.title?.toLowerCase().includes(term) ||
+      (p.id || "").toLowerCase().includes(term) ||
+      (p.slug || "").toLowerCase().includes(term)
+    );
+  });
+
   const handlePathwayChange = (nextId: string) => {
     setSelectedPathwayId(nextId);
     const p = pathways.find((x: any) => x.id === nextId || x.slug === nextId);
+    setPathwaySearch(p ? `${p.title} (${p.id || p.slug})` : "");
+    setPathwayDropdownOpen(false);
     if (p?.pricePaise && Number(p.pricePaise) > 0) {
       setAmountRupees(String(Math.round(Number(p.pricePaise) / 100)));
     } else {
       setAmountRupees("");
     }
+  };
+
+  const clearPathwaySelection = () => {
+    setSelectedPathwayId("");
+    setPathwaySearch("");
+    setAmountRupees("");
+    setPathwayDropdownOpen(true);
   };
 
   const handleSelectStudent = (s: any) => {
@@ -945,7 +987,7 @@ function CreateEnrollmentModal({
   return (
     <Modal isOpen={true} onClose={onClose} title="Grant Pathway Access" maxWidth="max-w-md">
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="relative">
+        <div ref={learnerBoxRef} className="relative">
           <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
             Learner (Name or 10-digit Mobile)
           </label>
@@ -1040,38 +1082,111 @@ function CreateEnrollmentModal({
           </div>
         )}
 
-        <div>
+        <div ref={pathwayBoxRef} className="relative">
           <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
             Select Pathway / Internship Topic ({pathways.length} active)
           </label>
-          <select
-            value={selectedPathwayId}
-            onChange={(e) => handlePathwayChange(e.target.value)}
-            className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold"
-            required
-          >
-            <option value="">Choose pathway curriculum...</option>
-            {pathways.map((p: any) => (
-              <option key={p.id} value={p.id}>
-                {p.title} ({p.id || p.slug})
-              </option>
-            ))}
-          </select>
+          <div className="relative flex items-center">
+            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search pathway title or ID..."
+              value={pathwaySearch}
+              onFocus={() => setPathwayDropdownOpen(true)}
+              onChange={(e) => {
+                setPathwaySearch(e.target.value);
+                if (selectedPathwayId) setSelectedPathwayId("");
+                setPathwayDropdownOpen(true);
+              }}
+              className="w-full pl-9 pr-8 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold"
+              required={!selectedPathwayId}
+            />
+            {(pathwaySearch || selectedPathwayId) && (
+              <button
+                type="button"
+                onClick={clearPathwaySelection}
+                className="absolute right-2.5 p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                title="Clear pathway"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {pathwayDropdownOpen && (
+            <div className="absolute z-30 mt-1 w-full max-h-52 overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-lg divide-y divide-zinc-100 dark:divide-zinc-800">
+              {filteredPathways.map((p: any) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => handlePathwayChange(p.id)}
+                  className={`w-full text-left px-3 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-900 flex items-center justify-between gap-2 text-xs ${
+                    selectedPathwayId === p.id ? "bg-indigo-50/70 dark:bg-indigo-950/30" : ""
+                  }`}
+                >
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    {p.title}
+                  </span>
+                  <span className="font-mono text-[11px] text-zinc-500 shrink-0">
+                    {p.id || p.slug}
+                  </span>
+                </button>
+              ))}
+              {filteredPathways.length === 0 && (
+                <div className="px-3 py-2.5 text-xs text-zinc-500">
+                  No matching pathways found.
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
-        <div>
+        <div ref={paymentModeBoxRef} className="relative">
           <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
             Payment Mode
           </label>
-          <select
-            value={paymentMode}
-            onChange={(e) => setPaymentMode(e.target.value as any)}
-            className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold"
+          <button
+            type="button"
+            onClick={() => setPaymentModeDropdownOpen((v) => !v)}
+            className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold text-left flex items-center justify-between"
           >
-            <option value="PAY_LATER">Pay Later</option>
-            <option value="CASH_PAID">Paid</option>
-            <option value="FREE">Free</option>
-          </select>
+            <span>
+              {paymentMode === "PAY_LATER"
+                ? "Pay Later"
+                : paymentMode === "CASH_PAID"
+                ? "Paid"
+                : "Free"}
+            </span>
+            <span className="text-[10px] text-zinc-400">▼</span>
+          </button>
+
+          {paymentModeDropdownOpen && (
+            <div className="absolute z-30 mt-1 w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-lg divide-y divide-zinc-100 dark:divide-zinc-800 overflow-hidden">
+              {(
+                [
+                  { value: "PAY_LATER", label: "Pay Later" },
+                  { value: "CASH_PAID", label: "Paid" },
+                  { value: "FREE", label: "Free" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    setPaymentMode(opt.value);
+                    setPaymentModeDropdownOpen(false);
+                  }}
+                  className={`w-full text-left px-3.5 py-2.5 text-xs font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-900 ${
+                    paymentMode === opt.value
+                      ? "bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300"
+                      : "text-zinc-900 dark:text-zinc-100"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {paymentMode !== "FREE" && (
