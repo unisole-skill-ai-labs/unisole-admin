@@ -593,6 +593,13 @@ export const adminApi = createApi({
       }),
       invalidatesTags: ["Orders", "Payments", "Enrollments", "Students"],
     }),
+    reconcileOrder: build.mutation({
+      query: ({ baseUrl, id }) => ({
+        url: `${baseUrl}/api/admin/orders/${id}/reconcile`,
+        method: "POST",
+      }),
+      invalidatesTags: ["Orders", "Payments", "Enrollments", "Students"],
+    }),
 
     // Dynamic Offerings & Product Pricing Catalog
     getOfferingsPricing: build.query({
@@ -1426,6 +1433,7 @@ export const {
   useUpdateOrderStatusMutation,
   useDeleteOrderMutation,
   useReconcileOrdersMutation,
+  useReconcileOrderMutation,
   // Dynamic Catalog Pricing
   useGetOfferingsPricingQuery,
   useCreateOfferingPricingMutation,
