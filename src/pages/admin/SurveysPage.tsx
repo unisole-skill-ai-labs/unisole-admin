@@ -1,7 +1,11 @@
-import React from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { useGetSurveysQuery } from "../../store";
+import {
+  useGetSurveysQuery,
+  useCreateFormMutation,
+  useDeleteFormMutation,
+} from "../../store";
 import {
   ClipboardList,
   ArrowRight,
@@ -15,6 +19,9 @@ import {
   Clock,
   Copy,
   Check,
+  Plus,
+  Trash2,
+  X,
 } from "lucide-react";
 import Button from "../../components/ui/Button";
 import Badge from "../../components/ui/Badge";
@@ -25,13 +32,81 @@ export default function SurveysPage() {
   const navigate = useNavigate();
 
   const { data: surveysRes, isLoading, error, refetch } = useGetSurveysQuery(baseUrl);
+  const [createForm, { isLoading: isCreating }] = useCreateFormMutation();
+  const [deleteForm] = useDeleteFormMutation();
   const surveys = surveysRes?.data || [];
 
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newSlug, setNewSlug] = useState("");
+  const [newDescription, setNewDescription] = useState("");
+  const [includeContactFields, setIncludeContactFields] = useState(true);
+  const [createError, setCreateError] = useState("");
+  const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+
   const totalResponses = surveys.reduce(
-    (acc: number, s: any) => acc + (Number(s.responseCount) || 0),
+    (acc: number, s: any) => acc + (Number(s.totalResponses ?? s.responseCount) || 0),
     0
   );
   const activeCount = surveys.filter((s: any) => s.isActive).length;
+
+  const handleCreateForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreateError("");
+    if (newTitle.trim().length < 2) {
+      setCreateError("Please enter a form title (at least 2 characters).");
+      return;
+    }
+
+    const starterQuestions = includeContactFields
+      ? [
+          { id: "full_name", title: "Full Name", type: "short_text", required: true },
+          { id: "phone", title: "WhatsApp / Mobile Number", type: "phone", required: true },
+          { id: "email", title: "Email Address", type: "email", required: false },
+        ]
+      : [
+          { id: `q_${Date.now()}`, title: "Untitled Question", type: "short_text", required: true },
+        ];
+
+    try {
+      const res: any = await createForm({
+        baseUrl,
+        body: {
+          title: newTitle.trim(),
+          slug: newSlug.trim() || undefined,
+          description: newDescription.trim() || undefined,
+          schema: { version: 1, questions: starterQuestions },
+          isActive: true,
+          metadata: { syncToLeads: true },
+        },
+      }).unwrap();
+      setIsCreateOpen(false);
+      setNewTitle("");
+      setNewSlug("");
+      setNewDescription("");
+      if (res?.data?.slug) {
+        navigate(`/forms/${res.data.slug}?tab=schema`);
+      }
+    } catch (err: any) {
+      setCreateError(err?.data?.message || err?.message || "Failed to create form");
+    }
+  };
+
+  const handleDeleteForm = async (slug: string, title: string) => {
+    if (!confirm(`Delete form "${title}" and all its responses permanently?`)) return;
+    try {
+      await deleteForm({ baseUrl, slug }).unwrap();
+    } catch (err: any) {
+      alert(err?.data?.message || err?.message || "Failed to delete form");
+    }
+  };
+
+  const handleCopyUrl = (slug: string) => {
+    const url = getSurveyPublicUrl(slug);
+    navigator.clipboard.writeText(url);
+    setCopiedSlug(slug);
+    setTimeout(() => setCopiedSlug(null), 2000);
+  };
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-8 animate-fade-in">
@@ -40,14 +115,14 @@ export default function SurveysPage() {
         <div>
           <div className="flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-violet-600 dark:text-violet-400 mb-1">
             <ClipboardList className="w-4 h-4" />
-            <span>Campus Intake & Feedback</span>
+            <span>In-House Forms & Intake</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-zinc-900 dark:text-zinc-100">
-            Student Surveys & Diagnoses
+            Forms
           </h1>
           <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1 max-w-2xl">
-            Interactive student diagnostic questionnaires, career interest surveys, and automated
-            lead and learner intake pipelines.
+            Create custom forms, share public links on unisole.org, collect responses, and export
+            submissions to CSV.
           </p>
         </div>
 
@@ -60,6 +135,14 @@ export default function SurveysPage() {
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Refresh</span>
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => setIsCreateOpen(true)}
+            className="flex items-center gap-2 bg-violet-600 hover:bg-violet-700 text-white font-bold"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Create Form</span>
           </Button>
           <a
             href={getSurveyPublicUrl()}
@@ -202,13 +285,13 @@ export default function SurveysPage() {
                     </div>
 
                     <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2 leading-relaxed">
-                      {survey.description || "Student skills and career diagnostic questionnaire."}
+                      {survey.description || "Custom Unisole intake and feedback form."}
                     </p>
 
                     <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500 pt-2 border-t border-zinc-100 dark:border-zinc-800/80">
                       <div className="flex items-center gap-1.5 font-semibold text-indigo-600 dark:text-indigo-400">
                         <Users className="w-3.5 h-3.5" />
-                        <span>{survey.responseCount || 0} Submissions</span>
+                        <span>{survey.totalResponses ?? survey.responseCount ?? 0} Submissions</span>
                       </div>
                       <div className="flex items-center gap-1.5 text-zinc-400">
                         <Layers className="w-3.5 h-3.5" />
@@ -221,33 +304,49 @@ export default function SurveysPage() {
                     </div>
                   </div>
 
-                  <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
+                  <div className="mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => navigate(`/surveys/${survey.slug}?tab=schema`)}
+                        onClick={() => navigate(`/forms/${survey.slug}?tab=schema`)}
                         className="text-xs font-semibold"
                       >
-                        Edit Questions
+                        Edit Form
                       </Button>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyUrl(survey.slug)}
+                        className="p-2 rounded-xl text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                        title="Copy Share Link"
+                      >
+                        {copiedSlug === survey.slug ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+                      </button>
                       <a
                         href={getSurveyPublicUrl(survey.slug)}
                         target="_blank"
                         rel="noreferrer"
                         className="p-2 rounded-xl text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                        title="Open Live Survey Form"
+                        title="Open Live Form"
                       >
                         <ExternalLink className="w-4 h-4" />
                       </a>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteForm(survey.slug, survey.title)}
+                        className="p-2 rounded-xl text-zinc-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                        title="Delete Form"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
 
                     <Button
                       size="sm"
-                      onClick={() => navigate(`/surveys/${survey.slug}`)}
+                      onClick={() => navigate(`/forms/${survey.slug}`)}
                       className="flex items-center gap-2 bg-violet-600 hover:bg-violet-700 text-white font-bold"
                     >
-                      <span>View Responses</span>
+                      <span>Responses</span>
                       <ArrowRight className="w-4 h-4" />
                     </Button>
                   </div>
@@ -257,6 +356,88 @@ export default function SurveysPage() {
           </div>
         )}
       </div>
+
+      {isCreateOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">Create New Form</h2>
+              <button
+                type="button"
+                onClick={() => setIsCreateOpen(false)}
+                className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateForm} className="space-y-4">
+              {createError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-600 dark:text-rose-300">
+                  {createError}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Form Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Summer Workshop Registration"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Custom URL Slug (optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. summer-workshop-2026"
+                  value={newSlug}
+                  onChange={(e) => setNewSlug(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-mono rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Description (optional)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Short instructions shown at the top of the form..."
+                  value={newDescription}
+                  onChange={(e) => setNewDescription(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeContactFields}
+                  onChange={(e) => setIncludeContactFields(e.target.checked)}
+                />
+                <span>Start with Name, WhatsApp Phone & Email fields</span>
+              </label>
+              <div className="flex justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                <Button type="button" variant="ghost" size="sm" onClick={() => setIsCreateOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={isCreating}
+                  className="bg-violet-600 hover:bg-violet-700 text-white font-bold"
+                >
+                  {isCreating ? "Creating..." : "Create & Edit Questions"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1317,13 +1317,28 @@ export const adminApi = createApi({
         body,
       }),
     }),
-    // Surveys & Question Editor
+    // Forms & Question Builder
     getSurveys: build.query({
-      query: (baseUrl) => `${baseUrl}/api/admin/surveys`,
+      query: (baseUrl) => `${baseUrl}/api/admin/forms`,
       providesTags: ["Surveys"],
     }),
+    createForm: build.mutation({
+      query: ({ baseUrl, body }) => ({
+        url: `${baseUrl}/api/admin/forms`,
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Surveys"],
+    }),
+    deleteForm: build.mutation({
+      query: ({ baseUrl, slug }) => ({
+        url: `${baseUrl}/api/admin/forms/${slug}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Surveys"],
+    }),
     getSurveyDetail: build.query({
-      query: ({ baseUrl, slug }) => `${baseUrl}/api/admin/surveys/${slug}`,
+      query: ({ baseUrl, slug }) => `${baseUrl}/api/admin/forms/${slug}`,
       providesTags: (_res, _err, { slug }) => [{ type: "Surveys" as const, id: slug }],
     }),
     getSurveyResponses: build.query({
@@ -1335,17 +1350,17 @@ export const adminApi = createApi({
         if (params?.search) q.set("search", params.search);
         if (params?.limit) q.set("limit", String(params.limit));
         if (params?.offset) q.set("offset", String(params.offset));
-        return `${baseUrl}/api/admin/surveys/${slug}/responses?${q.toString()}`;
+        return `${baseUrl}/api/admin/forms/${slug}/responses?${q.toString()}`;
       },
       providesTags: (_res, _err, { slug }) => [{ type: "Surveys" as const, id: `${slug}-responses` }],
     }),
     getSurveyStats: build.query({
-      query: ({ baseUrl, slug }) => `${baseUrl}/api/admin/surveys/${slug}/stats`,
+      query: ({ baseUrl, slug }) => `${baseUrl}/api/admin/forms/${slug}/stats`,
       providesTags: (_res, _err, { slug }) => [{ type: "Surveys" as const, id: `${slug}-stats` }],
     }),
     updateSurvey: build.mutation({
       query: ({ baseUrl, slug, body }) => ({
-        url: `${baseUrl}/api/admin/surveys/${slug}`,
+        url: `${baseUrl}/api/admin/forms/${slug}`,
         method: "PUT",
         body,
       }),
@@ -1355,8 +1370,10 @@ export const adminApi = createApi({
 });
 
 export const {
-  // Surveys Management
+  // Forms Management
   useGetSurveysQuery,
+  useCreateFormMutation,
+  useDeleteFormMutation,
   useGetSurveyDetailQuery,
   useGetSurveyResponsesQuery,
   useGetSurveyStatsQuery,

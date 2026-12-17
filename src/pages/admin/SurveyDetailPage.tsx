@@ -274,7 +274,7 @@ export default function SurveyDetailPage() {
   const handleExportCsv = async () => {
     try {
       setIsExporting(true);
-      const res = await fetch(`${baseUrl}/api/admin/surveys/${slug}/export`, {
+      const res = await fetch(`${baseUrl}/api/admin/forms/${slug}/export`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -284,7 +284,7 @@ export default function SurveyDetailPage() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `survey-${slug}-responses-${Date.now()}.csv`;
+      a.download = `form-${slug}-responses-${Date.now()}.csv`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -391,8 +391,8 @@ export default function SurveyDetailPage() {
         <AlertCircle className="w-12 h-12 mx-auto text-rose-500 mb-3" />
         <h2 className="text-xl font-bold text-zinc-900 dark:text-zinc-100">Survey Not Found</h2>
         <p className="text-xs text-zinc-500 mt-1">Slug '{slug}' does not match any survey record.</p>
-        <Button onClick={() => navigate("/surveys")} className="mt-4">
-          Back to Surveys
+        <Button onClick={() => navigate("/forms")} className="mt-4">
+          Back to Forms
         </Button>
       </div>
     );
@@ -404,7 +404,7 @@ export default function SurveyDetailPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200/80 dark:border-zinc-800/80 pb-6">
         <div className="space-y-1">
           <button
-            onClick={() => navigate("/surveys")}
+            onClick={() => navigate("/forms")}
             className="flex items-center gap-2 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors mb-2 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -826,16 +826,24 @@ export default function SurveyDetailPage() {
                       onChange={(e) => handleUpdateQuestion(idx, "type", e.target.value)}
                       className="w-full px-3 py-1.5 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200"
                     >
-                      <option value="single-select">Single Select (Radio)</option>
-                      <option value="multi-select">Multi Select (Chips)</option>
-                      <option value="text">Short Text</option>
-                      <option value="textarea">Long Text</option>
+                      <option value="short_text">Short Text</option>
+                      <option value="long_text">Paragraph / Long Text</option>
+                      <option value="single-select">Single Choice (Radio)</option>
+                      <option value="multi-select">Multiple Choice (Checkboxes)</option>
+                      <option value="dropdown">Dropdown</option>
+                      <option value="phone">Phone Number</option>
+                      <option value="email">Email Address</option>
+                      <option value="number">Number</option>
+                      <option value="date">Date</option>
+                      <option value="rating">Rating (1–5 Stars)</option>
+                      <option value="text">Text (Legacy)</option>
+                      <option value="textarea">Textarea (Legacy)</option>
                     </select>
                   </div>
                 </div>
 
                 {/* Options tag editor for select types */}
-                {(q.type === "single-select" || q.type === "multi-select" || !q.type) && (
+                {(q.type === "single-select" || q.type === "multi-select" || q.type === "dropdown" || !q.type) && (
                   <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800/80 space-y-2">
                     <label className="block text-[11px] font-bold text-zinc-500">
                       Options / Choices ({q.options?.length || 0})
