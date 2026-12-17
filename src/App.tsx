@@ -229,6 +229,22 @@ export default function App() {
             }
           />
           <Route
+            path="forms"
+            element={
+              <PermissionGuard permission="surveys:view">
+                <SurveysPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="forms/:slug"
+            element={
+              <PermissionGuard permission="surveys:view">
+                <SurveyDetailPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
             path="surveys"
             element={
               <PermissionGuard permission="surveys:view">

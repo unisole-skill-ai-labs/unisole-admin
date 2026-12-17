@@ -253,9 +253,26 @@ export default function SurveyDetailPage() {
   const [editableDescription, setEditableDescription] = useState("");
   const [editableIsActive, setEditableIsActive] = useState(true);
   const [editableQuestions, setEditableQuestions] = useState<any[]>([]);
+  const [editableDisplayStyle, setEditableDisplayStyle] = useState<"STANDARD" | "BOARDING_PASS">("STANDARD");
+  const [editablePassMapping, setEditablePassMapping] = useState<{
+    passenger: string;
+    from: string;
+    to: string;
+    date: string;
+    travelClass: string;
+  }>({
+    passenger: "",
+    from: "",
+    to: "",
+    date: "",
+    travelClass: "",
+  });
   const [schemaInitialized, setSchemaInitialized] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState("");
   const [saveErrorMsg, setSaveErrorMsg] = useState("");
+
+  const isLegacySurvey =
+    slug === "student-skills-survey" || survey?.metadata?.formType === "LEGACY_SURVEY";
 
   // Sync schema state when survey is loaded
   React.useEffect(() => {
@@ -266,6 +283,16 @@ export default function SurveyDetailPage() {
       setEditableQuestions(
         survey.schema?.questions ? JSON.parse(JSON.stringify(survey.schema.questions)) : []
       );
+      const meta = survey.metadata || {};
+      setEditableDisplayStyle(meta.displayStyle === "BOARDING_PASS" ? "BOARDING_PASS" : "STANDARD");
+      const pm = meta.passMapping || {};
+      setEditablePassMapping({
+        passenger: pm.passenger || "",
+        from: pm.from || "",
+        to: pm.to || "",
+        date: pm.date || "",
+        travelClass: pm.travelClass || "",
+      });
       setSchemaInitialized(true);
     }
   }, [survey, schemaInitialized]);
@@ -274,7 +301,7 @@ export default function SurveyDetailPage() {
   const handleExportCsv = async () => {
     try {
       setIsExporting(true);
-      const res = await fetch(`${baseUrl}/api/admin/surveys/${slug}/export`, {
+      const res = await fetch(`${baseUrl}/api/admin/forms/${slug}/export`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -284,7 +311,7 @@ export default function SurveyDetailPage() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `survey-${slug}-responses-${Date.now()}.csv`;
+      a.download = `form-${slug}-responses-${Date.now()}.csv`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -301,27 +328,54 @@ export default function SurveyDetailPage() {
     try {
       setSaveSuccessMsg("");
       setSaveErrorMsg("");
+
+      if (
+        !isLegacySurvey &&
+        editableDisplayStyle === "BOARDING_PASS" &&
+        editablePassMapping.from &&
+        editablePassMapping.from === editablePassMapping.to
+      ) {
+        setSaveErrorMsg("Boarding Pass 'From' and 'To' cannot be mapped to the same question.");
+        return;
+      }
+
       const updatedSchema = {
         ...(survey?.schema || {}),
         questions: editableQuestions,
       };
 
+      const cleanedPassMapping: Record<string, string> = {};
+      if (editablePassMapping.passenger) cleanedPassMapping.passenger = editablePassMapping.passenger;
+      if (editablePassMapping.from) cleanedPassMapping.from = editablePassMapping.from;
+      if (editablePassMapping.to) cleanedPassMapping.to = editablePassMapping.to;
+      if (editablePassMapping.date) cleanedPassMapping.date = editablePassMapping.date;
+      if (editablePassMapping.travelClass) cleanedPassMapping.travelClass = editablePassMapping.travelClass;
+
+      const body: Record<string, any> = {
+        title: editableTitle,
+        description: editableDescription,
+        isActive: editableIsActive,
+        schema: updatedSchema,
+      };
+
+      if (!isLegacySurvey) {
+        body.metadata = {
+          displayStyle: editableDisplayStyle,
+          passMapping: cleanedPassMapping,
+        };
+      }
+
       await updateSurvey({
         baseUrl,
         slug,
-        body: {
-          title: editableTitle,
-          description: editableDescription,
-          isActive: editableIsActive,
-          schema: updatedSchema,
-        },
+        body,
       }).unwrap();
 
-      setSaveSuccessMsg("Survey schema saved successfully!");
+      setSaveSuccessMsg("Form saved successfully!");
       refetchSurvey();
       setTimeout(() => setSaveSuccessMsg(""), 4000);
     } catch (err: any) {
-      setSaveErrorMsg(err?.data?.message || err.message || "Failed to save survey schema");
+      setSaveErrorMsg(err?.data?.message || err.message || "Failed to save form schema");
     }
   };
 
@@ -391,8 +445,8 @@ export default function SurveyDetailPage() {
         <AlertCircle className="w-12 h-12 mx-auto text-rose-500 mb-3" />
         <h2 className="text-xl font-bold text-zinc-900 dark:text-zinc-100">Survey Not Found</h2>
         <p className="text-xs text-zinc-500 mt-1">Slug '{slug}' does not match any survey record.</p>
-        <Button onClick={() => navigate("/surveys")} className="mt-4">
-          Back to Surveys
+        <Button onClick={() => navigate("/forms")} className="mt-4">
+          Back to Forms
         </Button>
       </div>
     );
@@ -404,7 +458,7 @@ export default function SurveyDetailPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200/80 dark:border-zinc-800/80 pb-6">
         <div className="space-y-1">
           <button
-            onClick={() => navigate("/surveys")}
+            onClick={() => navigate("/forms")}
             className="flex items-center gap-2 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors mb-2 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -757,7 +811,7 @@ export default function SurveyDetailPage() {
 
             <div>
               <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                Survey Description & Subtitle
+                Form Description & Subtitle
               </label>
               <textarea
                 rows={2}
@@ -766,6 +820,109 @@ export default function SurveyDetailPage() {
                 className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
               />
             </div>
+
+            {!isLegacySurvey && (
+              <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="form-display-style"
+                      className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
+                    >
+                      Display style
+                    </label>
+                    <select
+                      id="form-display-style"
+                      value={editableDisplayStyle}
+                      onChange={(e) =>
+                        setEditableDisplayStyle(
+                          e.target.value === "BOARDING_PASS" ? "BOARDING_PASS" : "STANDARD"
+                        )
+                      }
+                      className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 font-semibold"
+                    >
+                      <option value="STANDARD">Standard</option>
+                      <option value="BOARDING_PASS">Boarding Pass</option>
+                    </select>
+                  </div>
+                </div>
+
+                {editableDisplayStyle === "BOARDING_PASS" && (() => {
+                  const singleValueQuestions = editableQuestions.filter(
+                    (q: any) => (q.type || "short_text") !== "multi-select"
+                  );
+                  const dateQuestions = editableQuestions.filter(
+                    (q: any) => q.type === "date"
+                  );
+
+                  const mappingFields: Array<{
+                    key: "passenger" | "from" | "to" | "date" | "travelClass";
+                    label: string;
+                    options: any[];
+                    excludeId?: string;
+                  }> = [
+                    { key: "passenger", label: "Passenger", options: singleValueQuestions },
+                    {
+                      key: "from",
+                      label: "From",
+                      options: singleValueQuestions,
+                      excludeId: editablePassMapping.to,
+                    },
+                    {
+                      key: "to",
+                      label: "To",
+                      options: singleValueQuestions,
+                      excludeId: editablePassMapping.from,
+                    },
+                    { key: "date", label: "Date", options: dateQuestions },
+                    { key: "travelClass", label: "Class", options: singleValueQuestions },
+                  ];
+
+                  return (
+                    <div className="p-4 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/60 space-y-3">
+                      <div className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                        Boarding Pass Field Mapping
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {mappingFields.map((field) => {
+                          const selectable = field.options.filter(
+                            (q: any) => !field.excludeId || q.id !== field.excludeId
+                          );
+                          return (
+                            <div key={field.key}>
+                              <label
+                                htmlFor={`bp-map-${field.key}`}
+                                className="block text-[11px] font-bold text-zinc-600 dark:text-zinc-300 mb-1"
+                              >
+                                {field.label}
+                              </label>
+                              <select
+                                id={`bp-map-${field.key}`}
+                                value={editablePassMapping[field.key]}
+                                onChange={(e) =>
+                                  setEditablePassMapping((prev) => ({
+                                    ...prev,
+                                    [field.key]: e.target.value,
+                                  }))
+                                }
+                                className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
+                              >
+                                <option value="">Not mapped</option>
+                                {selectable.map((q: any) => (
+                                  <option key={q.id} value={q.id}>
+                                    {q.title || q.label || q.id} ({q.id})
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
           </div>
 
           {/* Questions Editor List */}
@@ -826,16 +983,24 @@ export default function SurveyDetailPage() {
                       onChange={(e) => handleUpdateQuestion(idx, "type", e.target.value)}
                       className="w-full px-3 py-1.5 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200"
                     >
-                      <option value="single-select">Single Select (Radio)</option>
-                      <option value="multi-select">Multi Select (Chips)</option>
-                      <option value="text">Short Text</option>
-                      <option value="textarea">Long Text</option>
+                      <option value="short_text">Short Text</option>
+                      <option value="long_text">Paragraph / Long Text</option>
+                      <option value="single-select">Single Choice (Radio)</option>
+                      <option value="multi-select">Multiple Choice (Checkboxes)</option>
+                      <option value="dropdown">Dropdown</option>
+                      <option value="phone">Phone Number</option>
+                      <option value="email">Email Address</option>
+                      <option value="number">Number</option>
+                      <option value="date">Date</option>
+                      <option value="rating">Rating (1–5 Stars)</option>
+                      <option value="text">Text (Legacy)</option>
+                      <option value="textarea">Textarea (Legacy)</option>
                     </select>
                   </div>
                 </div>
 
                 {/* Options tag editor for select types */}
-                {(q.type === "single-select" || q.type === "multi-select" || !q.type) && (
+                {(q.type === "single-select" || q.type === "multi-select" || q.type === "dropdown" || !q.type) && (
                   <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800/80 space-y-2">
                     <label className="block text-[11px] font-bold text-zinc-500">
                       Options / Choices ({q.options?.length || 0})
