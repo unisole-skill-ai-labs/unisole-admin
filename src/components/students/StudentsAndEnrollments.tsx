@@ -855,22 +855,27 @@ function CreateEnrollmentModal({
     amountPaise?: number;
   }) => void;
 }) {
-  const [entryMode, setEntryMode] = useState<"EXISTING" | "PHONE">("EXISTING");
   const [userId, setUserId] = useState("");
   const [phone, setPhone] = useState("");
   const [studentName, setStudentName] = useState("");
+  const [learnerSearch, setLearnerSearch] = useState("");
+  const [learnerDropdownOpen, setLearnerDropdownOpen] = useState(false);
   const [selectedPathwayId, setSelectedPathwayId] = useState("");
-  const [learnerFilter, setLearnerFilter] = useState("");
   const [paymentMode, setPaymentMode] = useState<"FREE" | "CASH_PAID" | "PAY_LATER">("PAY_LATER");
   const [dueDate, setDueDate] = useState("");
   const [amountRupees, setAmountRupees] = useState("");
+  const dueDateInputRef = React.useRef<HTMLInputElement>(null);
+
+  const selectedStudent = students.find((s: any) => s.id === userId) || null;
+  const typedDigits = learnerSearch.replace(/\D/g, "");
+  const isNewTenDigitPhone = !userId && typedDigits.length === 10 && !students.some((s: any) => (s.phone || "").replace(/\D/g, "").slice(-10) === typedDigits);
 
   const filteredStudents = students.filter((s: any) => {
-    if (!learnerFilter.trim()) return true;
-    const term = learnerFilter.toLowerCase();
+    const term = learnerSearch.trim().toLowerCase();
+    if (!term) return true;
     return (
       s.name?.toLowerCase().includes(term) ||
-      s.phone?.includes(term) ||
+      (s.phone || "").toLowerCase().includes(term) ||
       s.id?.toLowerCase().includes(term)
     );
   });
@@ -889,11 +894,34 @@ function CreateEnrollmentModal({
     }
   };
 
+  const handleSelectStudent = (s: any) => {
+    setUserId(s.id);
+    setPhone("");
+    setStudentName("");
+    setLearnerSearch(`${s.name || "Learner"} (${formatPhone(s.phone)})`);
+    setLearnerDropdownOpen(false);
+  };
+
+  const handleUseNewPhone = (digits: string) => {
+    setUserId("");
+    setPhone(digits);
+    setLearnerSearch(digits);
+    setLearnerDropdownOpen(false);
+  };
+
+  const clearLearnerSelection = () => {
+    setUserId("");
+    setPhone("");
+    setStudentName("");
+    setLearnerSearch("");
+    setLearnerDropdownOpen(true);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPathwayId) return;
-    if (entryMode === "EXISTING" && !userId) return;
-    if (entryMode === "PHONE" && phone.replace(/\D/g, "").length !== 10) return;
+    const effectivePhone = phone || (isNewTenDigitPhone ? typedDigits : "");
+    if (!userId && effectivePhone.replace(/\D/g, "").length !== 10) return;
     if (paymentMode === "PAY_LATER" && !dueDate) return;
 
     const parsedRupees = Number(amountRupees);
@@ -903,9 +931,9 @@ function CreateEnrollmentModal({
         : undefined;
 
     onSave({
-      userId: entryMode === "EXISTING" ? userId : undefined,
-      phone: entryMode === "PHONE" ? phone.replace(/\D/g, "") : undefined,
-      studentName: entryMode === "PHONE" ? studentName.trim() || undefined : undefined,
+      userId: userId || undefined,
+      phone: !userId ? effectivePhone.replace(/\D/g, "") : undefined,
+      studentName: !userId ? studentName.trim() || undefined : undefined,
       itemId: selectedPathwayId,
       itemType: "PATHWAY",
       paymentMode,
@@ -917,78 +945,98 @@ function CreateEnrollmentModal({
   return (
     <Modal isOpen={true} onClose={onClose} title="Grant Pathway Access" maxWidth="max-w-md">
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="flex rounded-xl bg-zinc-100 dark:bg-zinc-950 p-1 text-xs font-semibold">
-          <button
-            type="button"
-            onClick={() => setEntryMode("EXISTING")}
-            className={`flex-1 py-1.5 rounded-lg transition-colors ${entryMode === "EXISTING" ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs" : "text-zinc-500"}`}
-          >
-            Existing Learner
-          </button>
-          <button
-            type="button"
-            onClick={() => setEntryMode("PHONE")}
-            className={`flex-1 py-1.5 rounded-lg transition-colors ${entryMode === "PHONE" ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs" : "text-zinc-500"}`}
-          >
-            Enter Mobile Number
-          </button>
+        <div className="relative">
+          <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+            Learner (Name or 10-digit Mobile)
+          </label>
+          <div className="relative flex items-center">
+            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search name / phone, or type 10-digit mobile..."
+              value={learnerSearch}
+              onFocus={() => setLearnerDropdownOpen(true)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setLearnerSearch(val);
+                if (userId) setUserId("");
+                const digits = val.replace(/\D/g, "");
+                setPhone(digits.length === 10 ? digits : "");
+                setLearnerDropdownOpen(true);
+              }}
+              className="w-full pl-9 pr-8 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium"
+              required={!userId && phone.length !== 10 && !isNewTenDigitPhone}
+            />
+            {(learnerSearch || userId || phone) && (
+              <button
+                type="button"
+                onClick={clearLearnerSelection}
+                className="absolute right-2.5 p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                title="Clear selection"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {selectedStudent && (
+            <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+              Selected: {selectedStudent.name || "Learner"} ({formatPhone(selectedStudent.phone)})
+            </p>
+          )}
+          {!selectedStudent && phone.length === 10 && (
+            <p className="mt-1 text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">
+              Using mobile number: +91 {phone}
+            </p>
+          )}
+
+          {learnerDropdownOpen && (
+            <div className="absolute z-30 mt-1 w-full max-h-52 overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-lg divide-y divide-zinc-100 dark:divide-zinc-800">
+              {filteredStudents.slice(0, 30).map((s: any) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => handleSelectStudent(s)}
+                  className="w-full text-left px-3 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-900 flex items-center justify-between gap-2 text-xs"
+                >
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    {s.name || "Learner"}
+                  </span>
+                  <span className="font-mono text-[11px] text-zinc-500 shrink-0">
+                    {formatPhone(s.phone)}
+                  </span>
+                </button>
+              ))}
+              {filteredStudents.length === 0 && typedDigits.length !== 10 && (
+                <div className="px-3 py-2.5 text-xs text-zinc-500">
+                  No matching learner. Type a 10-digit mobile number to add.
+                </div>
+              )}
+              {typedDigits.length === 10 && (
+                <button
+                  type="button"
+                  onClick={() => handleUseNewPhone(typedDigits)}
+                  className="w-full text-left px-3 py-2.5 bg-indigo-50/70 dark:bg-indigo-950/30 hover:bg-indigo-100/70 dark:hover:bg-indigo-900/40 text-xs font-semibold text-indigo-700 dark:text-indigo-300"
+                >
+                  + Use mobile number: +91 {typedDigits}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
-        {entryMode === "EXISTING" ? (
+        {!userId && (phone.length === 10 || isNewTenDigitPhone) && (
           <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-              Select Learner ({students.length} available)
+            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+              Student Name (optional, if new)
             </label>
-            {students.length > 5 && (
-              <input
-                type="text"
-                placeholder="Search learner name or phone..."
-                value={learnerFilter}
-                onChange={(e) => setLearnerFilter(e.target.value)}
-                className="w-full mb-1.5 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs"
-              />
-            )}
-            <select
-              value={userId}
-              onChange={(e) => setUserId(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium"
-              required
-            >
-              <option value="">Choose learner account...</option>
-              {filteredStudents.map((s: any) => (
-                <option key={s.id} value={s.id}>
-                  {s.name || "Learner"} ({formatPhone(s.phone)})
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                WhatsApp / Mobile Number (10 digits)
-              </label>
-              <input
-                type="tel"
-                placeholder="e.g. 9876543210"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-mono"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                Student Name (if new account)
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. Rahul Sharma"
-                value={studentName}
-                onChange={(e) => setStudentName(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs"
-              />
-            </div>
+            <input
+              type="text"
+              placeholder="e.g. Rahul Sharma"
+              value={studentName}
+              onChange={(e) => setStudentName(e.target.value)}
+              className="w-full px-3.5 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs"
+            />
           </div>
         )}
 
@@ -1020,9 +1068,9 @@ function CreateEnrollmentModal({
             onChange={(e) => setPaymentMode(e.target.value as any)}
             className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold"
           >
-            <option value="PAY_LATER">Pay Later (Student pays later via Razorpay / Cash)</option>
-            <option value="CASH_PAID">Paid (Cash / Offline received)</option>
-            <option value="FREE">Free / Sponsored (₹0)</option>
+            <option value="PAY_LATER">Pay Later</option>
+            <option value="CASH_PAID">Paid</option>
+            <option value="FREE">Free</option>
           </select>
         </div>
 
@@ -1046,13 +1094,23 @@ function CreateEnrollmentModal({
                 <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
                   Promised Payment Date
                 </label>
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-mono"
-                  required
-                />
+                <div
+                  onClick={() => {
+                    dueDateInputRef.current?.showPicker?.();
+                    dueDateInputRef.current?.focus();
+                  }}
+                  className="relative flex items-center cursor-pointer"
+                >
+                  <input
+                    ref={dueDateInputRef}
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="w-full pl-3 pr-9 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-mono cursor-pointer"
+                    required
+                  />
+                  <Calendar className="w-3.5 h-3.5 text-zinc-500 absolute right-3 pointer-events-none" />
+                </div>
               </div>
             )}
           </div>
