@@ -15,6 +15,7 @@ import {
   useUpdateOrderStatusMutation,
   useDeleteOrderMutation,
   useReconcileOrdersMutation,
+  useReconcileOrderMutation,
   useManualGrantEnrollmentMutation,
   useGetStudentsQuery,
   useGetPathwaysQuery,
@@ -91,6 +92,7 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
   const [updateOrderStatus, { isLoading: isUpdatingOrderStatus }] = useUpdateOrderStatusMutation();
   const [deleteOrder, { isLoading: isDeletingOrder }] = useDeleteOrderMutation();
   const [reconcileOrders, { isLoading: isReconciling }] = useReconcileOrdersMutation();
+  const [reconcileOrder, { isLoading: isReconcilingOrder }] = useReconcileOrderMutation();
   const [manualGrantEnrollment, { isLoading: isGrantingEnrollment }] = useManualGrantEnrollmentMutation();
 
   // Modals state
@@ -306,6 +308,23 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
       refetchCoupons();
     } catch (err: any) {
       alert(err?.data?.message || err?.message || "Failed to save coupon");
+    }
+  };
+
+  const handleReconcileOrder = async (order: any) => {
+    try {
+      const res: any = await reconcileOrder({ baseUrl, id: order.id }).unwrap();
+      if (res?.reconciled) {
+        alert(`Payment captured on Razorpay! Order ${order.orderNumber || order.id} is now PAID and enrollment granted.`);
+        refetchOrders();
+      } else if (res?.alreadyPaid) {
+        alert(`Order ${order.orderNumber || order.id} is already marked PAID.`);
+        refetchOrders();
+      } else {
+        alert(`No captured Razorpay payment found yet for ${order.orderNumber || order.id}.`);
+      }
+    } catch (err: any) {
+      alert(err?.data?.message || err?.message || "Failed to check Razorpay status.");
     }
   };
 
@@ -711,15 +730,28 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
                                 <Eye className="w-4 h-4" />
                               </button>
                               {o.status !== "PAID" && (
-                                <button
-                                  onClick={() => handleToggleOrderStatus(o, "PAID")}
-                                  disabled={isUpdatingOrderStatus}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 rounded-lg text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors"
-                                  title="Approve / Mark Paid (Grant Student Access)"
-                                >
-                                  <CheckCircle className="w-3 h-3" />
-                                  Mark Paid
-                                </button>
+                                <>
+                                  {o.razorpayOrderId && (
+                                    <button
+                                      onClick={() => handleReconcileOrder(o)}
+                                      disabled={isReconcilingOrder}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/60 rounded-lg text-xs font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-colors"
+                                      title="Verify payment status directly from Razorpay"
+                                    >
+                                      <RefreshCw className={`w-3 h-3 ${isReconcilingOrder ? "animate-spin" : ""}`} />
+                                      Check Razorpay
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={() => handleToggleOrderStatus(o, "PAID")}
+                                    disabled={isUpdatingOrderStatus}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 rounded-lg text-xs font-bold hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors"
+                                    title="Approve / Mark Paid (Grant Student Access)"
+                                  >
+                                    <CheckCircle className="w-3 h-3" />
+                                    Mark Paid
+                                  </button>
+                                </>
                               )}
                               <button
                                 onClick={() => handleDeleteOrder(o)}

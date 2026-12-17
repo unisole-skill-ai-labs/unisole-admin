@@ -10,6 +10,7 @@ import {
   useCreateEnrollmentMutation,
   useUpdateEnrollmentMutation,
   useManualGrantEnrollmentMutation,
+  useUpdateEnrollmentPayLaterMutation,
   useGetPathwaysQuery,
   useGetAdminMentorsQuery,
   useAssignMentorMutation,
@@ -598,6 +599,7 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
   const [manualGrantEnrollment, { isLoading: isGranting }] = useManualGrantEnrollmentMutation();
   const [createEnrollment, { isLoading: isCreating }] = useCreateEnrollmentMutation();
   const [updateEnrollment, { isLoading: isUpdating }] = useUpdateEnrollmentMutation();
+  const [updateEnrollmentPayLater, { isLoading: isUpdatingPayLater }] = useUpdateEnrollmentPayLaterMutation();
 
   const [search, setSearch] = useState("");
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -609,6 +611,7 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
       return {
         ...item.enrollment,
         user: item.user,
+        order: item.order,
       };
     }
     return item;
@@ -631,35 +634,50 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
     );
   });
 
-  const handleCreate = async (formData: { userId: string; itemId: string; itemType: string }) => {
+  const handleCreate = async (formData: {
+    userId?: string;
+    phone?: string;
+    studentName?: string;
+    itemId: string;
+    itemType: string;
+    paymentMode: "FREE" | "CASH_PAID" | "PAY_LATER";
+    dueDate?: string;
+    amountPaise?: number;
+  }) => {
     try {
       await manualGrantEnrollment({
         baseUrl,
         body: {
-          userId: formData.userId,
+          userId: formData.userId || undefined,
+          phone: formData.phone || undefined,
+          studentName: formData.studentName || undefined,
           itemType: formData.itemType || "PATHWAY",
           itemId: formData.itemId,
+          paymentMode: formData.paymentMode,
+          dueDate: formData.dueDate || undefined,
+          amountPaise: formData.amountPaise,
           source: "ADMIN_MANUAL",
         },
       }).unwrap();
-    } catch {
-      await createEnrollment({
-        baseUrl,
-        body: {
-          userId: formData.userId,
-          itemType: formData.itemType || "PATHWAY",
-          itemId: formData.itemId,
-          pathwayId: formData.itemId,
-        },
-      }).unwrap();
+      setShowCreateModal(false);
+      refetch();
+    } catch (err: any) {
+      alert("Failed to grant access: " + (err?.data?.error || err?.message || "Unknown error"));
     }
-    setShowCreateModal(false);
-    refetch();
   };
 
   const handleUpdate = async (formData: any) => {
-    await updateEnrollment({ baseUrl, id: editingEnrollment.id, body: formData }).unwrap();
+    if (formData.payLaterAction) {
+      await updateEnrollmentPayLater({
+        baseUrl,
+        id: editingEnrollment.id,
+        body: formData.payLaterAction,
+      }).unwrap();
+    } else {
+      await updateEnrollment({ baseUrl, id: editingEnrollment.id, body: formData }).unwrap();
+    }
     setEditingEnrollment(null);
+    refetch();
   };
 
   return (
@@ -737,9 +755,21 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
                         </div>
                       </td>
                       <td className="py-3.5 px-4">
-                        <Badge variant={e.status === "ACTIVE" ? "emerald" : "default"} size="sm">
-                          {e.status}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant={e.status === "ACTIVE" ? "emerald" : "default"} size="sm">
+                            {e.status}
+                          </Badge>
+                          {e.order?.isPayLater && e.order?.status === "PENDING" && (
+                            <Badge variant="amber" size="sm">
+                              Pay Later{e.order.dueDate ? ` (Due: ${new Date(e.order.dueDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" })})` : ""}
+                            </Badge>
+                          )}
+                          {e.order?.isPayLater && e.order?.status === "PAID" && (
+                            <Badge variant="brand" size="sm">
+                              Pay Later · PAID
+                            </Badge>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 text-zinc-400 font-mono text-[11px]">
                         {e.enrolledAt ? new Date(e.enrolledAt).toLocaleDateString("en-IN") : "—"}
@@ -769,7 +799,7 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
       {editingEnrollment && (
         <EditEnrollmentModal
           enrollment={editingEnrollment}
-          isLoading={isUpdating}
+          isLoading={isUpdating || isUpdatingPayLater}
           onClose={() => setEditingEnrollment(null)}
           onSave={handleUpdate}
         />
@@ -814,18 +844,61 @@ function CreateEnrollmentModal({
   pathways: any[];
   isLoading: boolean;
   onClose: () => void;
-  onSave: (data: { userId: string; itemId: string; itemType: string }) => void;
+  onSave: (data: {
+    userId?: string;
+    phone?: string;
+    studentName?: string;
+    itemId: string;
+    itemType: string;
+    paymentMode: "FREE" | "CASH_PAID" | "PAY_LATER";
+    dueDate?: string;
+    amountPaise?: number;
+  }) => void;
 }) {
   const [userId, setUserId] = useState("");
+  const [phone, setPhone] = useState("");
+  const [studentName, setStudentName] = useState("");
+  const [learnerSearch, setLearnerSearch] = useState("");
+  const [learnerDropdownOpen, setLearnerDropdownOpen] = useState(false);
   const [selectedPathwayId, setSelectedPathwayId] = useState("");
-  const [learnerFilter, setLearnerFilter] = useState("");
+  const [pathwaySearch, setPathwaySearch] = useState("");
+  const [pathwayDropdownOpen, setPathwayDropdownOpen] = useState(false);
+  const [paymentMode, setPaymentMode] = useState<"FREE" | "CASH_PAID" | "PAY_LATER">("PAY_LATER");
+  const [paymentModeDropdownOpen, setPaymentModeDropdownOpen] = useState(false);
+  const [dueDate, setDueDate] = useState("");
+  const [amountRupees, setAmountRupees] = useState("");
+  const dueDateInputRef = React.useRef<HTMLInputElement>(null);
+  const learnerBoxRef = React.useRef<HTMLDivElement>(null);
+  const pathwayBoxRef = React.useRef<HTMLDivElement>(null);
+  const paymentModeBoxRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (learnerBoxRef.current && !learnerBoxRef.current.contains(target)) {
+        setLearnerDropdownOpen(false);
+      }
+      if (pathwayBoxRef.current && !pathwayBoxRef.current.contains(target)) {
+        setPathwayDropdownOpen(false);
+      }
+      if (paymentModeBoxRef.current && !paymentModeBoxRef.current.contains(target)) {
+        setPaymentModeDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const selectedStudent = students.find((s: any) => s.id === userId) || null;
+  const typedDigits = learnerSearch.replace(/\D/g, "");
+  const isNewTenDigitPhone = !userId && typedDigits.length === 10 && !students.some((s: any) => (s.phone || "").replace(/\D/g, "").slice(-10) === typedDigits);
 
   const filteredStudents = students.filter((s: any) => {
-    if (!learnerFilter.trim()) return true;
-    const term = learnerFilter.toLowerCase();
+    const term = learnerSearch.trim().toLowerCase();
+    if (!term) return true;
     return (
       s.name?.toLowerCase().includes(term) ||
-      s.phone?.includes(term) ||
+      (s.phone || "").toLowerCase().includes(term) ||
       s.id?.toLowerCase().includes(term)
     );
   });
@@ -834,65 +907,329 @@ function CreateEnrollmentModal({
     (p: any) => p.id === selectedPathwayId || p.slug === selectedPathwayId
   );
 
+  const filteredPathways = pathways.filter((p: any) => {
+    const term = pathwaySearch.trim().toLowerCase();
+    if (!term) return true;
+    return (
+      p.title?.toLowerCase().includes(term) ||
+      (p.id || "").toLowerCase().includes(term) ||
+      (p.slug || "").toLowerCase().includes(term)
+    );
+  });
+
+  const handlePathwayChange = (nextId: string) => {
+    setSelectedPathwayId(nextId);
+    const p = pathways.find((x: any) => x.id === nextId || x.slug === nextId);
+    setPathwaySearch(p ? `${p.title} (${p.id || p.slug})` : "");
+    setPathwayDropdownOpen(false);
+    if (p?.pricePaise && Number(p.pricePaise) > 0) {
+      setAmountRupees(String(Math.round(Number(p.pricePaise) / 100)));
+    } else {
+      setAmountRupees("");
+    }
+  };
+
+  const clearPathwaySelection = () => {
+    setSelectedPathwayId("");
+    setPathwaySearch("");
+    setAmountRupees("");
+    setPathwayDropdownOpen(true);
+  };
+
+  const handleSelectStudent = (s: any) => {
+    setUserId(s.id);
+    setPhone("");
+    setStudentName("");
+    setLearnerSearch(`${s.name || "Learner"} (${formatPhone(s.phone)})`);
+    setLearnerDropdownOpen(false);
+  };
+
+  const handleUseNewPhone = (digits: string) => {
+    setUserId("");
+    setPhone(digits);
+    setLearnerSearch(digits);
+    setLearnerDropdownOpen(false);
+  };
+
+  const clearLearnerSelection = () => {
+    setUserId("");
+    setPhone("");
+    setStudentName("");
+    setLearnerSearch("");
+    setLearnerDropdownOpen(true);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!userId || !selectedPathwayId) return;
+    if (!selectedPathwayId) return;
+    const effectivePhone = phone || (isNewTenDigitPhone ? typedDigits : "");
+    if (!userId && effectivePhone.replace(/\D/g, "").length !== 10) return;
+    if (paymentMode === "PAY_LATER" && !dueDate) return;
+
+    const parsedRupees = Number(amountRupees);
+    const amountPaise =
+      paymentMode !== "FREE" && !isNaN(parsedRupees) && parsedRupees > 0
+        ? Math.round(parsedRupees * 100)
+        : undefined;
+
     onSave({
-      userId,
+      userId: userId || undefined,
+      phone: !userId ? effectivePhone.replace(/\D/g, "") : undefined,
+      studentName: !userId ? studentName.trim() || undefined : undefined,
       itemId: selectedPathwayId,
       itemType: "PATHWAY",
+      paymentMode,
+      dueDate: paymentMode === "PAY_LATER" ? dueDate : undefined,
+      amountPaise,
     });
   };
 
   return (
     <Modal isOpen={true} onClose={onClose} title="Grant Pathway Access" maxWidth="max-w-md">
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
+        <div ref={learnerBoxRef} className="relative">
           <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-            Select Learner ({students.length} available)
+            Learner (Name or 10-digit Mobile)
           </label>
-          {students.length > 5 && (
+          <div className="relative flex items-center">
+            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 pointer-events-none" />
             <input
               type="text"
-              placeholder="Search learner name or phone..."
-              value={learnerFilter}
-              onChange={(e) => setLearnerFilter(e.target.value)}
-              className="w-full mb-1.5 px-3 py-1.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs"
+              placeholder="Search name / phone, or type 10-digit mobile..."
+              value={learnerSearch}
+              onFocus={() => setLearnerDropdownOpen(true)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setLearnerSearch(val);
+                if (userId) setUserId("");
+                const digits = val.replace(/\D/g, "");
+                setPhone(digits.length === 10 ? digits : "");
+                setLearnerDropdownOpen(true);
+              }}
+              className="w-full pl-9 pr-8 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium"
+              required={!userId && phone.length !== 10 && !isNewTenDigitPhone}
             />
+            {(learnerSearch || userId || phone) && (
+              <button
+                type="button"
+                onClick={clearLearnerSelection}
+                className="absolute right-2.5 p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                title="Clear selection"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {selectedStudent && (
+            <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+              Selected: {selectedStudent.name || "Learner"} ({formatPhone(selectedStudent.phone)})
+            </p>
           )}
-          <select
-            value={userId}
-            onChange={(e) => setUserId(e.target.value)}
-            className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium"
-            required
-          >
-            <option value="">Choose learner account...</option>
-            {filteredStudents.map((s: any) => (
-              <option key={s.id} value={s.id}>
-                {s.name || "Learner"} ({formatPhone(s.phone)})
-              </option>
-            ))}
-          </select>
+          {!selectedStudent && phone.length === 10 && (
+            <p className="mt-1 text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">
+              Using mobile number: +91 {phone}
+            </p>
+          )}
+
+          {learnerDropdownOpen && (
+            <div className="absolute z-30 mt-1 w-full max-h-52 overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-lg divide-y divide-zinc-100 dark:divide-zinc-800">
+              {filteredStudents.slice(0, 30).map((s: any) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => handleSelectStudent(s)}
+                  className="w-full text-left px-3 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-900 flex items-center justify-between gap-2 text-xs"
+                >
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    {s.name || "Learner"}
+                  </span>
+                  <span className="font-mono text-[11px] text-zinc-500 shrink-0">
+                    {formatPhone(s.phone)}
+                  </span>
+                </button>
+              ))}
+              {filteredStudents.length === 0 && typedDigits.length !== 10 && (
+                <div className="px-3 py-2.5 text-xs text-zinc-500">
+                  No matching learner. Type a 10-digit mobile number to add.
+                </div>
+              )}
+              {typedDigits.length === 10 && (
+                <button
+                  type="button"
+                  onClick={() => handleUseNewPhone(typedDigits)}
+                  className="w-full text-left px-3 py-2.5 bg-indigo-50/70 dark:bg-indigo-950/30 hover:bg-indigo-100/70 dark:hover:bg-indigo-900/40 text-xs font-semibold text-indigo-700 dark:text-indigo-300"
+                >
+                  + Use mobile number: +91 {typedDigits}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
-        <div>
+        {!userId && (phone.length === 10 || isNewTenDigitPhone) && (
+          <div>
+            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+              Student Name (optional, if new)
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. Rahul Sharma"
+              value={studentName}
+              onChange={(e) => setStudentName(e.target.value)}
+              className="w-full px-3.5 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs"
+            />
+          </div>
+        )}
+
+        <div ref={pathwayBoxRef} className="relative">
           <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-            Select Pathway (From Database Table: {pathways.length} active)
+            Select Pathway / Internship Topic ({pathways.length} active)
           </label>
-          <select
-            value={selectedPathwayId}
-            onChange={(e) => setSelectedPathwayId(e.target.value)}
-            className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold"
-            required
-          >
-            <option value="">Choose pathway curriculum...</option>
-            {pathways.map((p: any) => (
-              <option key={p.id} value={p.id}>
-                {p.title} ({p.id || p.slug})
-              </option>
-            ))}
-          </select>
+          <div className="relative flex items-center">
+            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search pathway title or ID..."
+              value={pathwaySearch}
+              onFocus={() => setPathwayDropdownOpen(true)}
+              onChange={(e) => {
+                setPathwaySearch(e.target.value);
+                if (selectedPathwayId) setSelectedPathwayId("");
+                setPathwayDropdownOpen(true);
+              }}
+              className="w-full pl-9 pr-8 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold"
+              required={!selectedPathwayId}
+            />
+            {(pathwaySearch || selectedPathwayId) && (
+              <button
+                type="button"
+                onClick={clearPathwaySelection}
+                className="absolute right-2.5 p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                title="Clear pathway"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {pathwayDropdownOpen && (
+            <div className="absolute z-30 mt-1 w-full max-h-52 overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-lg divide-y divide-zinc-100 dark:divide-zinc-800">
+              {filteredPathways.map((p: any) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => handlePathwayChange(p.id)}
+                  className={`w-full text-left px-3 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-900 flex items-center justify-between gap-2 text-xs ${
+                    selectedPathwayId === p.id ? "bg-indigo-50/70 dark:bg-indigo-950/30" : ""
+                  }`}
+                >
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    {p.title}
+                  </span>
+                  <span className="font-mono text-[11px] text-zinc-500 shrink-0">
+                    {p.id || p.slug}
+                  </span>
+                </button>
+              ))}
+              {filteredPathways.length === 0 && (
+                <div className="px-3 py-2.5 text-xs text-zinc-500">
+                  No matching pathways found.
+                </div>
+              )}
+            </div>
+          )}
         </div>
+
+        <div ref={paymentModeBoxRef} className="relative">
+          <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+            Payment Mode
+          </label>
+          <button
+            type="button"
+            onClick={() => setPaymentModeDropdownOpen((v) => !v)}
+            className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold text-left flex items-center justify-between"
+          >
+            <span>
+              {paymentMode === "PAY_LATER"
+                ? "Pay Later"
+                : paymentMode === "CASH_PAID"
+                ? "Paid"
+                : "Free"}
+            </span>
+            <span className="text-[10px] text-zinc-400">▼</span>
+          </button>
+
+          {paymentModeDropdownOpen && (
+            <div className="absolute z-30 mt-1 w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-lg divide-y divide-zinc-100 dark:divide-zinc-800 overflow-hidden">
+              {(
+                [
+                  { value: "PAY_LATER", label: "Pay Later" },
+                  { value: "CASH_PAID", label: "Paid" },
+                  { value: "FREE", label: "Free" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    setPaymentMode(opt.value);
+                    setPaymentModeDropdownOpen(false);
+                  }}
+                  className={`w-full text-left px-3.5 py-2.5 text-xs font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-900 ${
+                    paymentMode === opt.value
+                      ? "bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300"
+                      : "text-zinc-900 dark:text-zinc-100"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {paymentMode !== "FREE" && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                Fee Amount (₹)
+              </label>
+              <input
+                type="number"
+                min="1"
+                placeholder="e.g. 988"
+                value={amountRupees}
+                onChange={(e) => setAmountRupees(e.target.value)}
+                className="w-full px-3 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-mono"
+              />
+            </div>
+            {paymentMode === "PAY_LATER" && (
+              <div>
+                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Promised Payment Date
+                </label>
+                <div
+                  onClick={() => {
+                    dueDateInputRef.current?.showPicker?.();
+                    dueDateInputRef.current?.focus();
+                  }}
+                  className="relative flex items-center cursor-pointer"
+                >
+                  <input
+                    ref={dueDateInputRef}
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="w-full pl-3 pr-9 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-mono cursor-pointer"
+                    required
+                  />
+                  <Calendar className="w-3.5 h-3.5 text-zinc-500 absolute right-3 pointer-events-none" />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {selectedPathway && (
           <div className="p-3 bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50 rounded-xl text-xs space-y-1">
@@ -900,13 +1237,8 @@ function CreateEnrollmentModal({
               {selectedPathway.title}
             </div>
             <div className="text-[11px] text-indigo-700 dark:text-indigo-300 font-mono">
-              ID: {selectedPathway.id} • Slug: /{selectedPathway.slug} • Status: {selectedPathway.status || "ACTIVE"}
+              ID: {selectedPathway.id} • Status: {selectedPathway.status || "ACTIVE"}
             </div>
-            {(selectedPathway.shortDescription || selectedPathway.description) && (
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">
-                {selectedPathway.shortDescription || selectedPathway.description}
-              </div>
-            )}
           </div>
         )}
 
@@ -924,23 +1256,77 @@ function CreateEnrollmentModal({
 }
 function EditEnrollmentModal({ enrollment, isLoading, onClose, onSave }: any) {
   const [status, setStatus] = useState(enrollment?.status || "ACTIVE");
+  const isPayLater = Boolean(enrollment?.order?.isPayLater);
+  const isPending = enrollment?.order?.status === "PENDING";
+  const initialDate = enrollment?.order?.dueDate ? String(enrollment.order.dueDate).slice(0, 10) : "";
+  const [dueDate, setDueDate] = useState(initialDate);
 
   return (
-    <Modal isOpen={true} onClose={onClose} title="Update Enrollment Status" maxWidth="max-w-md">
-      <form onSubmit={(e) => { e.preventDefault(); onSave({ status }); }} className="space-y-4">
-        <div>
-          <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">Enrollment Status</label>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold">
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="EXPIRED">EXPIRED</option>
-            <option value="CANCELLED">CANCELLED</option>
-          </select>
-        </div>
-        <div className="pt-2 flex justify-end gap-2 border-t border-zinc-100 dark:border-zinc-800">
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" size="sm" loading={isLoading}>Update Status</Button>
-        </div>
-      </form>
+    <Modal isOpen={true} onClose={onClose} title="Update Enrollment & Dues" maxWidth="max-w-md">
+      <div className="space-y-4">
+        {isPayLater && (
+          <div className="p-3.5 rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/20 space-y-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-amber-800 dark:text-amber-300">Pay Later Fee Status</span>
+              <Badge variant={isPending ? "amber" : "emerald"} size="sm">
+                {enrollment.order.status}
+              </Badge>
+            </div>
+            {isPending && (
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Update Due Date
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="date"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                      className="flex-1 px-3 py-2 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-mono"
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={isLoading}
+                      disabled={!dueDate}
+                      onClick={() => onSave({ payLaterAction: { dueDate } })}
+                    >
+                      Save Date
+                    </Button>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  loading={isLoading}
+                  onClick={() => onSave({ payLaterAction: { markAsPaid: true } })}
+                  className="w-full"
+                >
+                  Mark as Paid (Cash / Offline)
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+
+        <form onSubmit={(e) => { e.preventDefault(); onSave({ status }); }} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">Enrollment Status</label>
+            <select value={status} onChange={(e) => setStatus(e.target.value)} className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold">
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="EXPIRED">EXPIRED</option>
+              <option value="CANCELLED">CANCELLED</option>
+            </select>
+          </div>
+          <div className="pt-2 flex justify-end gap-2 border-t border-zinc-100 dark:border-zinc-800">
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
+            <Button type="submit" variant="primary" size="sm" loading={isLoading}>Update Status</Button>
+          </div>
+        </form>
+      </div>
     </Modal>
   );
 }
