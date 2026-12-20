@@ -207,10 +207,10 @@ export default function StudentsAndEnrollments({ baseUrl }: StudentsAndEnrollmen
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight">
-            Learners & Pathway Enrollments
+            Students & Course Enrollments
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium mt-1">
-            Manage student accounts, roles, access permissions, and pathway enrollments
+            Manage student accounts and course enrollments
           </p>
         </div>
       </div>
@@ -225,7 +225,7 @@ export default function StudentsAndEnrollments({ baseUrl }: StudentsAndEnrollmen
           }`}
           onClick={() => setActiveTab("students")}
         >
-          <Users className="w-4 h-4" /> Learners & Accounts
+          <Users className="w-4 h-4" /> Students
         </button>
         <button
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
@@ -235,7 +235,7 @@ export default function StudentsAndEnrollments({ baseUrl }: StudentsAndEnrollmen
           }`}
           onClick={() => setActiveTab("enrollments")}
         >
-          <GraduationCap className="w-4 h-4" /> Pathway Enrollments
+          <GraduationCap className="w-4 h-4" /> Course Enrollments
         </button>
       </div>
 
@@ -411,30 +411,6 @@ function StudentsSection({ baseUrl }: { baseUrl: string }) {
               className="w-full pl-10 pr-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden"
             />
           </div>
-
-          {/* Source filter tabs */}
-          <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-800/80 rounded-xl border border-zinc-200/60 dark:border-zinc-700/60 text-xs w-full sm:w-auto overflow-x-auto">
-            {[
-              { id: "ALL", label: "All Sources" },
-              { id: "SURVEY", label: "📝 Survey" },
-              { id: "PAMPHLET_QR", label: "📰 Pamphlet QR" },
-              { id: "SESSION_QR", label: "🏛️ Session QR" },
-              { id: "IAPT", label: "🎓 IAPT Portal" },
-              { id: "NON_PAMPHLET", label: "🌐 Organic Web" },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setSourceFilter(tab.id)}
-                className={`px-2.5 py-1 rounded-lg font-bold transition-colors whitespace-nowrap cursor-pointer text-[11px] ${
-                  sourceFilter === tab.id
-                    ? "bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
         </div>
 
         <div className="flex items-center gap-2 w-full md:w-auto justify-end">
@@ -445,7 +421,7 @@ function StudentsSection({ baseUrl }: { baseUrl: string }) {
             icon={Download}
             disabled={filtered.length === 0}
             className="border-indigo-200 dark:border-indigo-900/50 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 font-semibold"
-            title="Download CSV for currently filtered learners and accounts"
+            title="Download CSV for currently filtered students"
           >
             Export CSV ({filtered.length})
           </Button>
@@ -453,7 +429,7 @@ function StudentsSection({ baseUrl }: { baseUrl: string }) {
             Refresh
           </Button>
           <Button variant="primary" size="sm" onClick={() => setIsCreateModalOpen(true)} icon={Plus}>
-            Add User / Admin
+            Add Student
           </Button>
         </div>
       </div>
@@ -463,21 +439,18 @@ function StudentsSection({ baseUrl }: { baseUrl: string }) {
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/50 text-zinc-400 font-mono">
-                <th className="py-3 px-4 font-semibold">Learner Info</th>
+                <th className="py-3 px-4 font-semibold">Student Info</th>
                 <th className="py-3 px-4 font-semibold">Mobile Number</th>
-                <th className="py-3 px-4 font-semibold">Acquisition Source</th>
                 <th className="py-3 px-4 font-semibold min-w-[240px]">Campus & Branch</th>
-                <th className="py-3 px-4 font-semibold">Assigned Mentor</th>
-                <th className="py-3 px-4 font-semibold">Role</th>
                 <th className="py-3 px-4 font-semibold">Status</th>
                 <th className="py-3 px-4 font-semibold text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
               {isLoading ? (
-                <tr><td colSpan={8} className="py-8 text-center text-zinc-400">Loading student accounts...</td></tr>
+                <tr><td colSpan={5} className="py-8 text-center text-zinc-400">Loading students...</td></tr>
               ) : filtered.length === 0 ? (
-                <tr><td colSpan={8} className="py-8 text-center text-zinc-400">No learners found.</td></tr>
+                <tr><td colSpan={5} className="py-8 text-center text-zinc-400">No students found.</td></tr>
               ) : (
                 filtered.map((s: any) => (
                   <tr key={s.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40">
@@ -492,40 +465,6 @@ function StudentsSection({ baseUrl }: { baseUrl: string }) {
                     </td>
                     <td className="py-3.5 px-4 font-mono font-semibold text-zinc-700 dark:text-zinc-300">
                       {s.phone ? formatPhone(s.phone) : "—"}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      {s.role !== "STUDENT" ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20 font-mono">
-                          🛡️ Staff / Admin
-                        </span>
-                      ) : s.signupSource === "SURVEY" || s.signupSource === "STUDENT_SURVEY" ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-mono">
-                          📝 Survey
-                        </span>
-                      ) : s.signupSource === "IAPT" ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 font-mono">
-                          🎓 IAPT Portal
-                        </span>
-                      ) : s.signupSource === "PAMPHLET_QR" || s.signupSource === "PAMPHLET" ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-mono">
-                          📰 Pamphlet QR
-                        </span>
-                      ) : s.signupSource === "SESSION_QR" || s.signupSessionCode ? (
-                        <div className="space-y-0.5">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 font-mono">
-                            🏛️ Session QR
-                          </span>
-                          {s.signupSessionCode && (
-                            <div className="text-[10px] font-mono text-zinc-400">
-                              Code: <strong className="text-zinc-700 dark:text-zinc-300">{s.signupSessionCode}</strong>
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700 font-mono">
-                          🌐 Organic Web
-                        </span>
-                      )}
                     </td>
                     <td className="py-3.5 px-4 min-w-[240px]">
                       {s.role !== "STUDENT" ? (
@@ -547,24 +486,6 @@ function StudentsSection({ baseUrl }: { baseUrl: string }) {
                           </div>
                         </div>
                       )}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      {s.assignedMentor ? (
-                        <div className="flex items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 font-mono">
-                            👤 {s.assignedMentor.mentorName}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] text-zinc-400 dark:text-zinc-500 italic border border-dashed border-zinc-200 dark:border-zinc-800">
-                          Unassigned
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <Badge variant={s.role === "SUPER_ADMIN" ? "rose" : s.role === "ADMIN" ? "rose" : s.role === "MEMBER" ? "brand" : "default"} size="sm">
-                        {s.role || "STUDENT"}
-                      </Badge>
                     </td>
                     <td className="py-3.5 px-4">
                       <span className={`text-[10px] font-bold ${s.isActive !== false ? "text-emerald-500" : "text-rose-500"}`}>
@@ -733,7 +654,7 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
           <input
             type="text"
-            placeholder="Search by learner name, phone, or pathway..."
+            placeholder="Search by student name, phone, or course..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-10 pr-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden"
@@ -747,7 +668,7 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
             icon={Download}
             disabled={filtered.length === 0}
             className="border-indigo-200 dark:border-indigo-900/50 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 font-semibold"
-            title="Download CSV for pathway enrollments"
+            title="Download CSV for course enrollments"
           >
             Export CSV ({filtered.length})
           </Button>
@@ -765,18 +686,17 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/50 text-zinc-400 font-mono">
-                <th className="py-3 px-4 font-semibold">Learner Name & ID</th>
-                <th className="py-3 px-4 font-semibold">Enrolled Pathway</th>
-                <th className="py-3 px-4 font-semibold">Status</th>
+                <th className="py-3 px-4 font-semibold">Student Name & ID</th>
+                <th className="py-3 px-4 font-semibold">Enrolled Course</th>
                 <th className="py-3 px-4 font-semibold">Enrolled Date</th>
                 <th className="py-3 px-4 font-semibold text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
               {isLoading ? (
-                <tr><td colSpan={5} className="py-8 text-center text-zinc-400">Loading pathway enrollments...</td></tr>
+                <tr><td colSpan={4} className="py-8 text-center text-zinc-400">Loading course enrollments...</td></tr>
               ) : filtered.length === 0 ? (
-                <tr><td colSpan={5} className="py-8 text-center text-zinc-400">No enrollments recorded yet.</td></tr>
+                <tr><td colSpan={4} className="py-8 text-center text-zinc-400">No enrollments recorded yet.</td></tr>
               ) : (
                 filtered.map((e: any) => {
                   const student = students.find((s: any) => s.id === e.userId) || e.user;
@@ -786,7 +706,7 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
                     <tr key={e.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40">
                       <td className="py-3.5 px-4">
                         <div className="font-extrabold text-sm text-zinc-900 dark:text-zinc-100">
-                          {student ? student.name : "Learner"}
+                          {student ? student.name : "Student"}
                         </div>
                         <div className="text-[11px] text-zinc-400 font-mono mt-0.5">
                           {e.userId} · {student?.phone ? formatPhone(student.phone) : ""}
@@ -798,23 +718,6 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
                         </div>
                         <div className="text-[11px] text-zinc-400 font-mono mt-0.5">
                           {e.itemType ? `${e.itemType} • ` : ""}ID: {offeringId}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant={e.status === "ACTIVE" ? "emerald" : "default"} size="sm">
-                            {e.status}
-                          </Badge>
-                          {e.order?.isPayLater && e.order?.status === "PENDING" && (
-                            <Badge variant="amber" size="sm">
-                              Pay Later{e.order.dueDate ? ` (Due: ${new Date(e.order.dueDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" })})` : ""}
-                            </Badge>
-                          )}
-                          {e.order?.isPayLater && e.order?.status === "PAID" && (
-                            <Badge variant="brand" size="sm">
-                              Pay Later · PAID
-                            </Badge>
-                          )}
                         </div>
                       </td>
                       <td className="py-3.5 px-4 text-zinc-400 font-mono text-[11px]">
