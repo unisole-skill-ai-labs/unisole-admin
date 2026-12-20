@@ -147,6 +147,13 @@ export const adminApi = createApi({
       }),
       invalidatesTags: ["Students", "Colleges", "Branches"],
     }),
+    impersonateUser: build.mutation({
+      query: ({ baseUrl, userId }) => ({
+        url: `${baseUrl}/api/auth/impersonate`,
+        method: "POST",
+        body: { userId },
+      }),
+    }),
 
     // Mentorship Allocations
     getAdminMentors: build.query({
@@ -1385,6 +1392,7 @@ export const {
   useUpdateStudentMutation,
   useDeleteStudentMutation,
   useDeactivateStudentMutation,
+  useImpersonateUserMutation,
   useGetAdminMentorsQuery,
   useAssignMentorMutation,
   useUnassignMentorMutation,

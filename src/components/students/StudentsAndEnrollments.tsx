@@ -6,6 +6,7 @@ import {
   useUpdateStudentMutation,
   useDeleteStudentMutation,
   useDeactivateStudentMutation,
+  useImpersonateUserMutation,
   useGetEnrollmentsQuery,
   useCreateEnrollmentMutation,
   useUpdateEnrollmentMutation,
@@ -33,6 +34,7 @@ import {
   Trash2,
   UserX,
   UserCheck,
+  LogIn,
   Search,
   CheckCircle,
   XCircle,
@@ -263,7 +265,40 @@ function StudentsSection({ baseUrl }: { baseUrl: string }) {
   const { data: mentors = [] } = useGetAdminMentorsQuery(baseUrl);
   const [assignMentor, { isLoading: isAssigningMentor }] = useAssignMentorMutation();
   const [unassignMentor, { isLoading: isUnassigningMentor }] = useUnassignMentorMutation();
+  const [impersonateUser, { isLoading: isImpersonating }] = useImpersonateUserMutation();
   const [assigningStudent, setAssigningStudent] = useState<any>(null);
+
+  const getLmsBaseUrl = () => {
+    const envUrl = (import.meta as any).env?.VITE_LMS_URL;
+    if (envUrl) return String(envUrl).replace(/\/+$/, "");
+    if (typeof window !== "undefined") {
+      if (window.location.hostname.includes("stg")) return "https://stg.lms.unisole.org";
+      if (window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
+        return "https://lms.unisole.org";
+      }
+    }
+    return "http://localhost:5173";
+  };
+
+  const handleMasquerade = async (student: any) => {
+    const confirmed = window.confirm(
+      `Open learner portal as "${student.name || student.phone}"?\n\nThis creates a 60-minute impersonation session (audit-logged). Sensitive actions like password changes and payments are disabled.`
+    );
+    if (!confirmed) return;
+
+    try {
+      const res: any = await impersonateUser({ baseUrl, userId: student.id }).unwrap();
+      const token = res?.accessToken || res?.token;
+      if (!token) {
+        alert("Failed to start impersonation: no token returned.");
+        return;
+      }
+      const targetUrl = `${getLmsBaseUrl()}/dashboard?token=${encodeURIComponent(token)}&impersonated=1`;
+      window.open(targetUrl, "_blank", "noopener,noreferrer");
+    } catch (err: any) {
+      alert("Failed to masquerade: " + (err?.data?.error || err?.message || "Unknown error"));
+    }
+  };
 
   const handleAssignMentor = async (data: { mentorId: string; courseId?: string }) => {
     if (!assigningStudent) return;
@@ -538,6 +573,17 @@ function StudentsSection({ baseUrl }: { baseUrl: string }) {
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        {s.role !== "SUPER_ADMIN" && s.isActive !== false && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleMasquerade(s)}
+                            disabled={isImpersonating}
+                            icon={LogIn}
+                            className="text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                            title="Masquerade (View as Learner)"
+                          />
+                        )}
                         <Button variant="ghost" size="sm" onClick={() => setViewingStudent(s)} icon={Eye} className="text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/30" title="View Full Details" />
                         <Button variant="ghost" size="sm" onClick={() => setAssigningStudent(s)} icon={UserCheck} className="text-purple-600 hover:text-purple-700 hover:bg-purple-50 dark:hover:bg-purple-950/30" title="Assign / Change Mentor" />
                         <Button variant="ghost" size="sm" onClick={() => setEditingStudent(s)} icon={Edit2} title="Edit Learner" />
