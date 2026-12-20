@@ -272,9 +272,9 @@ function StudentsSection({ baseUrl }: { baseUrl: string }) {
     const envUrl = (import.meta as any).env?.VITE_LMS_URL;
     if (envUrl) return String(envUrl).replace(/\/+$/, "");
     if (typeof window !== "undefined") {
-      if (window.location.hostname.includes("stg")) return "https://stg.learn.unisole.org";
+      if (window.location.hostname.includes("stg")) return "https://stg.lms.unisole.org";
       if (window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
-        return "https://learn.unisole.org";
+        return "https://lms.unisole.org";
       }
     }
     return "http://localhost:5173";
