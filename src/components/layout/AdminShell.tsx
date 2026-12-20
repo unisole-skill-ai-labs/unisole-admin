@@ -467,7 +467,7 @@ export default function AdminShell() {
                     }
                   >
                     <Users className="w-4 h-4" />
-                    <span>Learners & Enrollments</span>
+                    <span>Students & Enrollments</span>
                   </NavLink>
                   <NavLink
                     to="/certificates"
