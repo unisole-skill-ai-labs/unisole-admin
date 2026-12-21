@@ -1215,67 +1215,293 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
       {/* ============================================================ */}
       {/* MODAL: ORDER DETAILS & CONFIRMATION */}
       {/* ============================================================ */}
-      {selectedOrder && (
-        <Modal
-          isOpen={!!selectedOrder}
-          onClose={() => setSelectedOrder(null)}
-          title={`Order Details — ${selectedOrder.orderNumber || selectedOrder.id}`}
-        >
-          <div className="space-y-5 text-sm">
-            <div className="grid grid-cols-2 gap-4 p-4 bg-zinc-50 dark:bg-zinc-950 rounded-2xl border border-zinc-200/80 dark:border-zinc-800">
-              <div>
-                <span className="text-xs font-bold text-zinc-400">Customer Name</span>
-                <div className="font-extrabold text-zinc-900 dark:text-zinc-100 mt-0.5">{selectedOrder.customerName || "Learner"}</div>
-              </div>
-              <div>
-                <span className="text-xs font-bold text-zinc-400">Phone / Email</span>
-                <div className="font-mono text-xs text-zinc-900 dark:text-zinc-100 mt-0.5">
-                  {selectedOrder.customerPhone ? formatPhone(selectedOrder.customerPhone) : selectedOrder.customerEmail}
-                </div>
-              </div>
-              <div>
-                <span className="text-xs font-bold text-zinc-400">Order Status</span>
-                <div className="mt-1">
-                  <Badge variant={selectedOrder.status === "PAID" ? "emerald" : "amber"}>
+      {selectedOrder && (() => {
+        const linkedPayment = (payments || []).find(
+          (p: any) =>
+            p.orderId === selectedOrder.id ||
+            (selectedOrder.razorpayOrderId && p.providerOrderId === selectedOrder.razorpayOrderId)
+        );
+        const subtotalRupees = (Number(selectedOrder.subtotalPaise) || 0) / 100;
+        const discountRupees = (Number(selectedOrder.discountPaise) || 0) / 100;
+        const totalRupees = (Number(selectedOrder.totalPaise) || 0) / 100;
+        const currencySymbol = selectedOrder.currency === "USD" ? "$" : "₹";
+        const formatFullDateTime = (val?: string | null) => {
+          if (!val) return "—";
+          const dt = new Date(val);
+          if (Number.isNaN(dt.getTime())) return "—";
+          return `${dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })} · ${dt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true })}`;
+        };
+        const metaObj =
+          selectedOrder.metadata && typeof selectedOrder.metadata === "object"
+            ? (selectedOrder.metadata as Record<string, any>)
+            : null;
+        const metaEntries = metaObj
+          ? Object.entries(metaObj).filter(([, v]) => v !== null && v !== undefined && v !== "")
+          : [];
+        const rzpOrderId = selectedOrder.razorpayOrderId || linkedPayment?.providerOrderId || null;
+        const rzpPaymentId = linkedPayment?.providerPaymentId || null;
+
+        return (
+          <Modal
+            isOpen={!!selectedOrder}
+            onClose={() => setSelectedOrder(null)}
+            title={`Order Details — ${selectedOrder.orderNumber || selectedOrder.id}`}
+          >
+            <div className="space-y-4 text-sm max-h-[75vh] overflow-y-auto pr-1">
+              {/* Summary Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-zinc-50 dark:bg-zinc-950 rounded-2xl border border-zinc-200/80 dark:border-zinc-800">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge
+                    variant={
+                      selectedOrder.status === "PAID"
+                        ? "emerald"
+                        : selectedOrder.status === "FAILED" || selectedOrder.status === "CANCELLED"
+                        ? "rose"
+                        : "amber"
+                    }
+                  >
                     {selectedOrder.status}
                   </Badge>
+                  {selectedOrder.isPayLater && (
+                    <Badge variant={selectedOrder.status === "PAID" ? "brand" : "amber"} size="sm">
+                      Pay Later
+                      {selectedOrder.dueDate
+                        ? ` · Due ${new Date(selectedOrder.dueDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}`
+                        : ""}
+                    </Badge>
+                  )}
+                  <span className="text-[11px] font-mono text-zinc-400">
+                    {selectedOrder.currency || "INR"}
+                  </span>
                 </div>
-              </div>
-              <div>
-                <span className="text-xs font-bold text-zinc-400">Net Payable Amount</span>
-                <div className="font-mono font-black text-base text-emerald-600 dark:text-emerald-400 mt-0.5">
-                  ₹{((Number(selectedOrder.totalPaise) || 0) / 100).toLocaleString("en-IN")}
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <h4 className="text-xs font-bold uppercase text-zinc-400 tracking-wider mb-2">Purchased Items</h4>
-              <div className="divide-y divide-zinc-100 dark:divide-zinc-800 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden">
-                {(selectedOrder.items || []).map((it: any) => (
-                  <div key={it.id} className="p-3 flex items-center justify-between">
-                    <div>
-                      <span className="font-mono text-[10px] px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 rounded mr-2 font-bold">
-                        {it.itemType}
-                      </span>
-                      <span className="font-bold text-zinc-900 dark:text-zinc-100">{it.itemTitle}</span>
-                      <span className="text-xs text-zinc-400 font-mono ml-2">x{it.quantity}</span>
-                    </div>
-                    <div className="font-mono font-bold text-zinc-900 dark:text-zinc-100">
-                      ₹{((Number(it.totalPricePaise) || 0) / 100).toLocaleString("en-IN")}
-                    </div>
+                <div className="text-right">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Net Total
                   </div>
-                ))}
+                  <div className="font-mono font-black text-xl text-emerald-600 dark:text-emerald-400">
+                    {currencySymbol}{totalRupees.toLocaleString("en-IN")}
+                  </div>
+                </div>
               </div>
+
+              {/* Customer & Account */}
+              <div className="p-4 bg-zinc-50/70 dark:bg-zinc-950/70 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 space-y-2.5">
+                <h4 className="text-[11px] font-bold uppercase text-zinc-400 tracking-wider">
+                  Customer & Account
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-zinc-400 block">Full Name</span>
+                    <span className="font-bold text-zinc-900 dark:text-zinc-100">
+                      {selectedOrder.customerName || "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">User ID</span>
+                    <span className="font-mono text-zinc-700 dark:text-zinc-300 break-all">
+                      {selectedOrder.userId || "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Phone Number</span>
+                    <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                      {selectedOrder.customerPhone ? formatPhone(selectedOrder.customerPhone) : "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Email Address</span>
+                    <span className="font-mono text-zinc-900 dark:text-zinc-100 break-all">
+                      {selectedOrder.customerEmail || "—"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Order & Timeline */}
+              <div className="p-4 bg-zinc-50/70 dark:bg-zinc-950/70 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 space-y-2.5">
+                <h4 className="text-[11px] font-bold uppercase text-zinc-400 tracking-wider">
+                  Order & Timeline
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-zinc-400 block">Order Number</span>
+                    <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100 break-all">
+                      {selectedOrder.orderNumber || "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Order ID</span>
+                    <span className="font-mono text-zinc-700 dark:text-zinc-300 break-all">
+                      {selectedOrder.id || "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Created At</span>
+                    <span className="font-mono text-zinc-900 dark:text-zinc-100">
+                      {formatFullDateTime(selectedOrder.createdAt)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Paid At</span>
+                    <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                      {formatFullDateTime(selectedOrder.paidAt || linkedPayment?.paidAt)}
+                    </span>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-zinc-400 block">Last Updated</span>
+                    <span className="font-mono text-zinc-700 dark:text-zinc-300">
+                      {formatFullDateTime(selectedOrder.updatedAt)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Payment & Gateway References */}
+              <div className="p-4 bg-zinc-50/70 dark:bg-zinc-950/70 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 space-y-2.5">
+                <h4 className="text-[11px] font-bold uppercase text-zinc-400 tracking-wider">
+                  Payment & Gateway Details
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-zinc-400 block">Provider</span>
+                    <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                      {linkedPayment?.provider || (rzpOrderId ? "RAZORPAY" : "MANUAL / DIRECT")}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Gateway Status</span>
+                    <span className="font-mono font-semibold text-zinc-900 dark:text-zinc-100">
+                      {linkedPayment?.status || "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Razorpay Order ID</span>
+                    <span className="font-mono text-zinc-700 dark:text-zinc-300 break-all">
+                      {rzpOrderId || "—"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-400 block">Razorpay Payment ID</span>
+                    <span className="font-mono text-indigo-600 dark:text-indigo-400 break-all">
+                      {rzpPaymentId || "—"}
+                    </span>
+                  </div>
+                  {linkedPayment?.id && (
+                    <div className="sm:col-span-2">
+                      <span className="text-zinc-400 block">Internal Payment ID</span>
+                      <span className="font-mono text-zinc-700 dark:text-zinc-300 break-all">
+                        {linkedPayment.id}
+                      </span>
+                    </div>
+                  )}
+                  {linkedPayment?.failureReason && (
+                    <div className="sm:col-span-2 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400">
+                      <span className="font-bold">Failure Reason: </span>
+                      {linkedPayment.failureReason}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Purchased Items */}
+              <div>
+                <h4 className="text-[11px] font-bold uppercase text-zinc-400 tracking-wider mb-2">
+                  Purchased Items ({(selectedOrder.items || []).length})
+                </h4>
+                <div className="divide-y divide-zinc-100 dark:divide-zinc-800 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden">
+                  {(selectedOrder.items || []).length === 0 ? (
+                    <div className="p-3 text-xs text-zinc-400">No line items recorded.</div>
+                  ) : (
+                    (selectedOrder.items || []).map((it: any) => {
+                      const unitRupees = (Number(it.unitPricePaise) || 0) / 100;
+                      const lineRupees = (Number(it.totalPricePaise) || 0) / 100;
+                      return (
+                        <div key={it.id} className="p-3 flex items-start justify-between gap-3">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-[10px] px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 rounded font-bold">
+                                {it.itemType}
+                              </span>
+                              <span className="font-bold text-zinc-900 dark:text-zinc-100">
+                                {it.itemTitle}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-mono text-zinc-400 break-all">
+                              ID: {it.itemId || "—"} · Qty: {it.quantity}
+                              {unitRupees > 0 ? ` × ${currencySymbol}${unitRupees.toLocaleString("en-IN")}` : ""}
+                            </div>
+                          </div>
+                          <div className="font-mono font-bold text-zinc-900 dark:text-zinc-100 shrink-0">
+                            {currencySymbol}{lineRupees.toLocaleString("en-IN")}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Price Breakdown */}
+              <div className="p-4 bg-zinc-50/70 dark:bg-zinc-950/70 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 space-y-2 text-xs">
+                <h4 className="text-[11px] font-bold uppercase text-zinc-400 tracking-wider mb-1">
+                  Price Breakdown
+                </h4>
+                <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300">
+                  <span>Subtotal</span>
+                  <span className="font-mono">
+                    {currencySymbol}{subtotalRupees.toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300">
+                  <span className="flex items-center gap-1.5">
+                    Discount
+                    {selectedOrder.couponCode && (
+                      <span className="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-mono text-[10px] font-bold">
+                        {selectedOrder.couponCode}
+                      </span>
+                    )}
+                  </span>
+                  <span className={`font-mono ${discountRupees > 0 ? "text-emerald-600 dark:text-emerald-400" : ""}`}>
+                    {discountRupees > 0 ? `-${currencySymbol}${discountRupees.toLocaleString("en-IN")}` : `${currencySymbol}0`}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-zinc-200 dark:border-zinc-800 font-bold text-zinc-900 dark:text-zinc-100 text-sm">
+                  <span>Net Total ({selectedOrder.currency || "INR"})</span>
+                  <span className="font-mono text-emerald-600 dark:text-emerald-400">
+                    {currencySymbol}{totalRupees.toLocaleString("en-IN")}
+                  </span>
+                </div>
+              </div>
+
+              {/* Notes */}
+              {selectedOrder.notes && (
+                <div className="p-3 bg-zinc-100 dark:bg-zinc-800/60 rounded-xl text-xs text-zinc-700 dark:text-zinc-300">
+                  <span className="font-bold text-zinc-900 dark:text-zinc-100">Notes: </span>
+                  {selectedOrder.notes}
+                </div>
+              )}
+
+              {/* Metadata */}
+              {metaEntries.length > 0 && (
+                <div className="p-4 bg-zinc-50/70 dark:bg-zinc-950/70 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 space-y-2">
+                  <h4 className="text-[11px] font-bold uppercase text-zinc-400 tracking-wider">
+                    Additional Metadata
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    {metaEntries.map(([key, value]) => (
+                      <div key={key} className="min-w-0">
+                        <span className="text-zinc-400 font-mono text-[10px] block">{key}</span>
+                        <span className="font-mono text-zinc-800 dark:text-zinc-200 break-all">
+                          {typeof value === "object" ? JSON.stringify(value) : String(value)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
-            {selectedOrder.notes && (
-              <div className="p-3 bg-zinc-100 dark:bg-zinc-800/60 rounded-xl text-xs text-zinc-600 dark:text-zinc-300">
-                <span className="font-bold">Notes: </span>{selectedOrder.notes}
-              </div>
-            )}
-
-            <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-zinc-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-4 mt-4 border-t border-zinc-100 dark:border-zinc-800">
               <Button
                 variant="danger"
                 size="sm"
@@ -1313,9 +1539,9 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
                 )}
               </div>
             </div>
-          </div>
-        </Modal>
-      )}
+          </Modal>
+        );
+      })()}
 
       {/* ============================================================ */}
       {/* MODAL: ADD / EDIT PRICING */}
