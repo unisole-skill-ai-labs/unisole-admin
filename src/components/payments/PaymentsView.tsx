@@ -1,4 +1,46 @@
 import React, { useState } from "react";
+
+function renderTimestampCell(paidAt?: string | null, createdAt?: string | null, isPaid = false) {
+  const showPaid = Boolean(isPaid && paidAt);
+  const raw = showPaid ? paidAt : createdAt || paidAt;
+  if (!raw) return <span className="text-zinc-400 font-mono text-[11px]">—</span>;
+
+  const dt = new Date(raw);
+  if (Number.isNaN(dt.getTime())) return <span className="text-zinc-400 font-mono text-[11px]">—</span>;
+
+  const dateStr = dt.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+  const timeStr = dt.toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+
+  const tooltipParts: string[] = [];
+  if (createdAt) tooltipParts.push(`Created: ${new Date(createdAt).toLocaleString("en-IN")}`);
+  if (paidAt) tooltipParts.push(`Paid: ${new Date(paidAt).toLocaleString("en-IN")}`);
+
+  return (
+    <div className="font-mono leading-tight whitespace-nowrap" title={tooltipParts.join("\n")}>
+      <div className="flex items-center gap-1.5">
+        <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">{dateStr}</span>
+        <span
+          className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded ${
+            showPaid
+              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+              : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400"
+          }`}
+        >
+          {showPaid ? "Paid" : "Created"}
+        </span>
+      </div>
+      <div className="text-[10px] text-zinc-400 mt-0.5">{timeStr}</div>
+    </div>
+  );
+}
 import {
   useGetPaymentsQuery,
   useGetOrdersQuery,
@@ -648,7 +690,7 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
                     <th className="py-3 px-4 font-semibold">Purchased Items</th>
                     <th className="py-3 px-4 font-semibold">Total / Discount</th>
                     <th className="py-3 px-4 font-semibold">Status</th>
-                    <th className="py-3 px-4 font-semibold">Created</th>
+                    <th className="py-3 px-4 font-semibold">Date & Time</th>
                     <th className="py-3 px-4 font-semibold text-right">Actions</th>
                   </tr>
                 </thead>
@@ -717,8 +759,8 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
                               {o.status}
                             </Badge>
                           </td>
-                          <td className="py-3.5 px-4 text-zinc-400 font-mono text-[11px]">
-                            {new Date(o.createdAt).toLocaleDateString("en-IN")}
+                          <td className="py-3.5 px-4">
+                            {renderTimestampCell(o.paidAt, o.createdAt, o.status === "PAID")}
                           </td>
                           <td className="py-3.5 px-4 text-right">
                             <div className="flex items-center justify-end gap-1.5">
@@ -1119,7 +1161,7 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
                     <th className="py-3 px-4 font-semibold">Amount</th>
                     <th className="py-3 px-4 font-semibold">Provider References</th>
                     <th className="py-3 px-4 font-semibold">Status</th>
-                    <th className="py-3 px-4 font-semibold">Timestamp</th>
+                    <th className="py-3 px-4 font-semibold">Date & Time</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
@@ -1156,8 +1198,8 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
                               {p.status}
                             </Badge>
                           </td>
-                          <td className="py-3.5 px-4 font-mono text-zinc-400 text-[11px]">
-                            {new Date(p.createdAt).toLocaleString("en-IN")}
+                          <td className="py-3.5 px-4">
+                            {renderTimestampCell(p.paidAt, p.createdAt, p.status === "SUCCESS")}
                           </td>
                         </tr>
                       );
