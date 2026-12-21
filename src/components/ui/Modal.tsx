@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "../../lib/utils";
 
@@ -44,14 +45,14 @@ export default function Modal({
 
   const appliedMaxWidth = maxWidth || sizeClasses[size] || "max-w-xl";
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-sm animate-fade-in overflow-y-auto"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/65 backdrop-blur-sm animate-fade-in overflow-y-auto"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
         className={cn(
-          "bg-white dark:bg-zinc-900 w-full rounded-3xl shadow-2xl border border-zinc-200/80 dark:border-zinc-800 overflow-hidden transform transition-all text-zinc-900 dark:text-zinc-100 max-h-[90vh] flex flex-col my-auto",
+          "bg-white dark:bg-zinc-900 w-full rounded-3xl shadow-2xl border border-zinc-200/80 dark:border-zinc-800 overflow-hidden transform transition-all text-zinc-900 dark:text-zinc-100 max-h-[92vh] flex flex-col my-auto",
           appliedMaxWidth
         )}
       >
@@ -64,8 +65,9 @@ export default function Modal({
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="p-6 overflow-y-auto flex-1">{children}</div>
+        <div className="p-5 sm:p-6 overflow-y-auto flex-1">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
