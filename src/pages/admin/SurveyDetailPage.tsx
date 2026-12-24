@@ -42,6 +42,9 @@ import Button from "../../components/ui/Button";
 import Badge from "../../components/ui/Badge";
 import Input from "../../components/ui/Input";
 import { getSurveyPublicUrl } from "../../utils/surveyUrl";
+import GoogleFormBuilder from "../../components/forms/GoogleFormBuilder";
+import FormResponsesSheet from "../../components/forms/FormResponsesSheet";
+import { FormQuestion, isSectionType } from "../../components/forms/types";
 
 interface QuestionMeta {
   num?: number;
@@ -268,31 +271,61 @@ export default function SurveyDetailPage() {
     travelClass: "",
   });
   const [schemaInitialized, setSchemaInitialized] = useState(false);
+  const [savedSnapshot, setSavedSnapshot] = useState("");
   const [saveSuccessMsg, setSaveSuccessMsg] = useState("");
   const [saveErrorMsg, setSaveErrorMsg] = useState("");
 
   const isLegacySurvey =
     slug === "student-skills-survey" || survey?.metadata?.formType === "LEGACY_SURVEY";
 
+  const makeSnapshot = (
+    t: string,
+    d: string,
+    active: boolean,
+    qs: FormQuestion[],
+    ds: string,
+    pm: any
+  ) => JSON.stringify({ t, d, active, qs, ds, pm });
+
+  const hasUnsavedChanges =
+    schemaInitialized &&
+    savedSnapshot !==
+      makeSnapshot(
+        editableTitle,
+        editableDescription,
+        editableIsActive,
+        editableQuestions,
+        editableDisplayStyle,
+        editablePassMapping
+      );
+
   // Sync schema state when survey is loaded
   React.useEffect(() => {
     if (survey && !schemaInitialized) {
-      setEditableTitle(survey.title || "");
-      setEditableDescription(survey.description || "");
-      setEditableIsActive(survey.isActive ?? true);
-      setEditableQuestions(
-        survey.schema?.questions ? JSON.parse(JSON.stringify(survey.schema.questions)) : []
-      );
+      const nextTitle = survey.title || "";
+      const nextDesc = survey.description || "";
+      const nextActive = survey.isActive ?? true;
+      const nextQs: FormQuestion[] = survey.schema?.questions
+        ? JSON.parse(JSON.stringify(survey.schema.questions))
+        : [];
       const meta = survey.metadata || {};
-      setEditableDisplayStyle(meta.displayStyle === "BOARDING_PASS" ? "BOARDING_PASS" : "STANDARD");
+      const nextStyle = meta.displayStyle === "BOARDING_PASS" ? "BOARDING_PASS" : "STANDARD";
       const pm = meta.passMapping || {};
-      setEditablePassMapping({
+      const nextPm = {
         passenger: pm.passenger || "",
         from: pm.from || "",
         to: pm.to || "",
         date: pm.date || "",
         travelClass: pm.travelClass || "",
-      });
+      };
+
+      setEditableTitle(nextTitle);
+      setEditableDescription(nextDesc);
+      setEditableIsActive(nextActive);
+      setEditableQuestions(nextQs);
+      setEditableDisplayStyle(nextStyle);
+      setEditablePassMapping(nextPm);
+      setSavedSnapshot(makeSnapshot(nextTitle, nextDesc, nextActive, nextQs, nextStyle, nextPm));
       setSchemaInitialized(true);
     }
   }, [survey, schemaInitialized]);
@@ -371,63 +404,22 @@ export default function SurveyDetailPage() {
         body,
       }).unwrap();
 
+      setSavedSnapshot(
+        makeSnapshot(
+          editableTitle,
+          editableDescription,
+          editableIsActive,
+          editableQuestions,
+          editableDisplayStyle,
+          editablePassMapping
+        )
+      );
       setSaveSuccessMsg("Form saved successfully!");
       refetchSurvey();
       setTimeout(() => setSaveSuccessMsg(""), 4000);
     } catch (err: any) {
       setSaveErrorMsg(err?.data?.message || err.message || "Failed to save form schema");
     }
-  };
-
-  // Add Question to Schema
-  const handleAddQuestion = () => {
-    const newId = `q_custom_${Date.now()}`;
-    setEditableQuestions((prev) => [
-      ...prev,
-      {
-        id: newId,
-        title: "New Survey Question",
-        type: "single-select",
-        required: false,
-        category: "General",
-        options: ["Option 1", "Option 2"],
-      },
-    ]);
-  };
-
-  // Remove Question
-  const handleRemoveQuestion = (idx: number) => {
-    setEditableQuestions((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  // Update question field
-  const handleUpdateQuestion = (idx: number, field: string, val: any) => {
-    setEditableQuestions((prev) => {
-      const copy = [...prev];
-      copy[idx] = { ...copy[idx], [field]: val };
-      return copy;
-    });
-  };
-
-  // Add Option to Question
-  const handleAddOption = (qIdx: number, optText: string) => {
-    if (!optText.trim()) return;
-    setEditableQuestions((prev) => {
-      const copy = [...prev];
-      const currentOpts = copy[qIdx].options || [];
-      copy[qIdx] = { ...copy[qIdx], options: [...currentOpts, optText.trim()] };
-      return copy;
-    });
-  };
-
-  // Remove Option from Question
-  const handleRemoveOption = (qIdx: number, optIdx: number) => {
-    setEditableQuestions((prev) => {
-      const copy = [...prev];
-      const currentOpts = copy[qIdx].options || [];
-      copy[qIdx] = { ...copy[qIdx], options: currentOpts.filter((_: any, i: number) => i !== optIdx) };
-      return copy;
-    });
   };
 
   if (isSurveyLoading) {
@@ -521,542 +513,91 @@ export default function SurveyDetailPage() {
       {/* Tabs Navigation */}
       <div className="flex items-center gap-2 border-b border-zinc-200/80 dark:border-zinc-800">
         <button
-          onClick={() => setSearchParams({ tab: "responses" })}
-          className={`flex items-center gap-2 px-4 py-3 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
-            activeTab === "responses"
-              ? "border-violet-600 text-violet-600 dark:text-violet-400"
-              : "border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>Responses & Data ({responses.length})</span>
-        </button>
-
-        <button
           onClick={() => setSearchParams({ tab: "schema" })}
           className={`flex items-center gap-2 px-4 py-3 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
             activeTab === "schema"
-              ? "border-violet-600 text-violet-600 dark:text-violet-400"
+              ? "border-[#5746e3] text-[#5746e3] dark:text-[#8b7ff5]"
               : "border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
           }`}
         >
           <Settings className="w-4 h-4" />
-          <span>Question & Schema Editor ({editableQuestions.length} Questions)</span>
+          <span>
+            Questions ({editableQuestions.filter((q: any) => !isSectionType(q.type)).length})
+          </span>
+        </button>
+
+        <button
+          onClick={() => setSearchParams({ tab: "responses" })}
+          className={`flex items-center gap-2 px-4 py-3 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
+            activeTab === "responses"
+              ? "border-[#5746e3] text-[#5746e3] dark:text-[#8b7ff5]"
+              : "border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+          }`}
+        >
+          <FileSpreadsheet className="w-4 h-4" />
+          <span>Responses ({responses.length})</span>
         </button>
 
         <button
           onClick={() => setSearchParams({ tab: "analytics" })}
           className={`flex items-center gap-2 px-4 py-3 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
             activeTab === "analytics"
-              ? "border-violet-600 text-violet-600 dark:text-violet-400"
+              ? "border-[#5746e3] text-[#5746e3] dark:text-[#8b7ff5]"
               : "border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
           }`}
         >
           <BarChart3 className="w-4 h-4" />
-          <span>Analytics & Breakdown</span>
+          <span>Analytics &amp; Breakdown</span>
         </button>
       </div>
 
-      {/* TAB 1: RESPONSES & DATA */}
+      {/* TAB 1: RESPONSES (CSV SHEET + SUMMARY + INDIVIDUAL) */}
       {activeTab === "responses" && (
-        <div className="space-y-6 animate-fade-in">
-          {/* Quick Filter Bar */}
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col md:flex-row items-center gap-3 justify-between">
-            <div className="relative w-full md:w-80">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
-              <input
-                type="text"
-                placeholder="Search by student name, phone, college..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-violet-500"
-              />
-            </div>
-
-            <div className="flex items-center gap-3 w-full md:w-auto">
-              <select
-                value={streamFilter}
-                onChange={(e) => setStreamFilter(e.target.value)}
-                className="text-xs px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
-              >
-                <option value="">All Streams</option>
-                <option value="BCA">BCA</option>
-                <option value="MCA">MCA</option>
-                <option value="B.Com">B.Com</option>
-                <option value="B.Sc CS / IT">B.Sc CS / IT</option>
-                <option value="B.Sc">B.Sc</option>
-                <option value="B.A.">B.A.</option>
-                <option value="BBA">BBA</option>
-              </select>
-
-              <select
-                value={yearFilter}
-                onChange={(e) => setYearFilter(e.target.value)}
-                className="text-xs px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 focus:outline-hidden"
-              >
-                <option value="">All Years</option>
-                <option value="1st Year">1st Year</option>
-                <option value="2nd Year">2nd Year</option>
-                <option value="3rd Year">3rd Year</option>
-                <option value="Final Year">Final Year</option>
-                <option value="Graduated">Graduated</option>
-              </select>
-
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => refetchResponses()}
-                className="text-xs flex items-center gap-1.5"
-              >
-                <RefreshCw className="w-3 h-3" />
-                <span>Refresh</span>
-              </Button>
-            </div>
-          </div>
-
-          {/* Submissions Table */}
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs">
-            {isResponsesLoading ? (
-              <div className="flex flex-col items-center justify-center py-16 text-zinc-400">
-                <RefreshCw className="w-6 h-6 animate-spin text-violet-500 mb-2" />
-                <p className="text-xs">Loading responses...</p>
-              </div>
-            ) : responses.length === 0 ? (
-              <div className="p-12 text-center">
-                <Users className="w-10 h-10 mx-auto text-zinc-300 dark:text-zinc-600 mb-2" />
-                <p className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
-                  No Responses Found
-                </p>
-                <p className="text-xs text-zinc-500 mt-1">
-                  Responses submitted by students will show up here in real time.
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-zinc-50 dark:bg-zinc-800/60 border-b border-zinc-200/80 dark:border-zinc-800 text-zinc-400 uppercase font-mono text-[10px]">
-                    <tr>
-                      <th className="py-3 px-4">Student</th>
-                      <th className="py-3 px-4">Contact</th>
-                      <th className="py-3 px-4">Stream & Year</th>
-                      <th className="py-3 px-4">Institution</th>
-                      <th className="py-3 px-4">Sync Status</th>
-                      <th className="py-3 px-4">Submitted</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/70 text-zinc-700 dark:text-zinc-300 font-medium">
-                    {responses.map((resp: any) => {
-                      const studentName = resp.user?.name || resp.answers?.student_name || "Anonymous";
-                      const phone = resp.user?.phone || resp.answers?.student_phone || "-";
-                      const stream = resp.answers?.student_stream || resp.answers?.stream || "-";
-                      const year = resp.answers?.student_year || resp.answers?.year || "-";
-                      const college =
-                        resp.college?.name ||
-                        resp.answers?.student_college ||
-                        resp.answers?.college ||
-                        "-";
-
-                      return (
-                        <tr
-                          key={resp.id}
-                          className="hover:bg-violet-50/30 dark:hover:bg-violet-950/20 transition-colors"
-                        >
-                          <td className="py-3.5 px-4">
-                            <div className="font-bold text-zinc-900 dark:text-zinc-100">
-                              {studentName}
-                            </div>
-                            <span className="text-[10px] text-zinc-400 font-mono">
-                              ID: {resp.id.slice(0, 8)}...
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4 font-mono text-zinc-600 dark:text-zinc-400">
-                            {phone}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <span className="inline-block px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 font-bold text-zinc-800 dark:text-zinc-200 mr-1.5">
-                              {stream}
-                            </span>
-                            <span className="text-zinc-400 text-[11px]">{year}</span>
-                          </td>
-                          <td className="py-3.5 px-4 text-zinc-600 dark:text-zinc-300 max-w-[200px] truncate">
-                            {college}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <div className="flex flex-wrap items-center gap-1">
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                                LEARNER
-                              </span>
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800">
-                                LEAD
-                              </span>
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-violet-50 dark:bg-violet-950/50 text-violet-600 dark:text-violet-400 border border-violet-200 dark:border-violet-800">
-                                ENROLLED
-                              </span>
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-4 text-zinc-400 text-[11px]">
-                            {new Date(resp.createdAt).toLocaleString()}
-                          </td>
-                          <td className="py-3.5 px-4 text-right">
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => setSelectedResponse(resp)}
-                              className="text-xs font-semibold flex items-center gap-1.5 ml-auto"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>View Answers</span>
-                            </Button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+        <div className="animate-fade-in">
+          <FormResponsesSheet
+            formTitle={editableTitle || survey.title}
+            questions={editableQuestions.length > 0 ? editableQuestions : survey.schema?.questions || []}
+            responses={responses}
+            isLoading={isResponsesLoading}
+            isExporting={isExporting}
+            searchTerm={searchTerm}
+            onSearchTermChange={setSearchTerm}
+            streamFilter={streamFilter}
+            onStreamFilterChange={setStreamFilter}
+            yearFilter={yearFilter}
+            onYearFilterChange={setYearFilter}
+            isLegacySurvey={isLegacySurvey}
+            onRefresh={() => refetchResponses()}
+            onExportCsv={handleExportCsv}
+            onSelectResponse={(resp) => setSelectedResponse(resp)}
+          />
         </div>
       )}
 
-      {/* TAB 2: LIVE QUESTION & SCHEMA EDITOR */}
+      {/* TAB 2: GOOGLE FORMS WYSIWYG QUESTION EDITOR */}
       {activeTab === "schema" && (
-        <div className="space-y-6 animate-fade-in">
-          {/* Header & Save Bar */}
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div>
-              <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                <Settings className="w-4 h-4 text-violet-500" />
-                <span>Live Survey Schema & Question Editor</span>
-              </h2>
-              <p className="text-xs text-zinc-500 mt-0.5">
-                Modify survey titles, add questions, edit option tags, and customize the form layout
-                live.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleAddQuestion}
-                className="flex items-center gap-1.5 border-violet-300 text-violet-700 dark:text-violet-300"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Add Question</span>
-              </Button>
-
-              <Button
-                size="sm"
-                onClick={handleSaveSchema}
-                disabled={isSaving}
-                className="flex items-center gap-2 bg-violet-600 hover:bg-violet-700 text-white font-bold"
-              >
-                <Save className="w-4 h-4" />
-                <span>{isSaving ? "Saving..." : "Save Changes"}</span>
-              </Button>
-            </div>
-          </div>
-
-          {/* Feedback Messages */}
-          {saveSuccessMsg && (
-            <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-500" />
-              <span>{saveSuccessMsg}</span>
-            </div>
-          )}
-          {saveErrorMsg && (
-            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs font-semibold flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
-              <span>{saveErrorMsg}</span>
-            </div>
-          )}
-
-          {/* Survey General Settings */}
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl p-6 shadow-xs space-y-4">
-            <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider font-mono">
-              General Information
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Survey Title
-                </label>
-                <input
-                  type="text"
-                  value={editableTitle}
-                  onChange={(e) => setEditableTitle(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Campaign Status
-                </label>
-                <label className="flex items-center gap-3 cursor-pointer mt-1">
-                  <input
-                    type="checkbox"
-                    checked={editableIsActive}
-                    onChange={(e) => setEditableIsActive(e.target.checked)}
-                    className="w-4 h-4 rounded text-violet-600 focus:ring-violet-500"
-                  />
-                  <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    Active & Accepting Submissions
-                  </span>
-                </label>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-                Form Description & Subtitle
-              </label>
-              <textarea
-                rows={2}
-                value={editableDescription}
-                onChange={(e) => setEditableDescription(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
-              />
-            </div>
-
-            {!isLegacySurvey && (
-              <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800 space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label
-                      htmlFor="form-display-style"
-                      className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1"
-                    >
-                      Display style
-                    </label>
-                    <select
-                      id="form-display-style"
-                      value={editableDisplayStyle}
-                      onChange={(e) =>
-                        setEditableDisplayStyle(
-                          e.target.value === "BOARDING_PASS" ? "BOARDING_PASS" : "STANDARD"
-                        )
-                      }
-                      className="w-full px-3 py-2 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 font-semibold"
-                    >
-                      <option value="STANDARD">Standard</option>
-                      <option value="BOARDING_PASS">Boarding Pass</option>
-                    </select>
-                  </div>
-                </div>
-
-                {editableDisplayStyle === "BOARDING_PASS" && (() => {
-                  const singleValueQuestions = editableQuestions.filter(
-                    (q: any) => (q.type || "short_text") !== "multi-select"
-                  );
-                  const dateQuestions = editableQuestions.filter(
-                    (q: any) => q.type === "date"
-                  );
-
-                  const mappingFields: Array<{
-                    key: "passenger" | "from" | "to" | "date" | "travelClass";
-                    label: string;
-                    options: any[];
-                    excludeId?: string;
-                  }> = [
-                    { key: "passenger", label: "Passenger", options: singleValueQuestions },
-                    {
-                      key: "from",
-                      label: "From",
-                      options: singleValueQuestions,
-                      excludeId: editablePassMapping.to,
-                    },
-                    {
-                      key: "to",
-                      label: "To",
-                      options: singleValueQuestions,
-                      excludeId: editablePassMapping.from,
-                    },
-                    { key: "date", label: "Date", options: dateQuestions },
-                    { key: "travelClass", label: "Class", options: singleValueQuestions },
-                  ];
-
-                  return (
-                    <div className="p-4 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/60 space-y-3">
-                      <div className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
-                        Boarding Pass Field Mapping
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {mappingFields.map((field) => {
-                          const selectable = field.options.filter(
-                            (q: any) => !field.excludeId || q.id !== field.excludeId
-                          );
-                          return (
-                            <div key={field.key}>
-                              <label
-                                htmlFor={`bp-map-${field.key}`}
-                                className="block text-[11px] font-bold text-zinc-600 dark:text-zinc-300 mb-1"
-                              >
-                                {field.label}
-                              </label>
-                              <select
-                                id={`bp-map-${field.key}`}
-                                value={editablePassMapping[field.key]}
-                                onChange={(e) =>
-                                  setEditablePassMapping((prev) => ({
-                                    ...prev,
-                                    [field.key]: e.target.value,
-                                  }))
-                                }
-                                className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
-                              >
-                                <option value="">Not mapped</option>
-                                {selectable.map((q: any) => (
-                                  <option key={q.id} value={q.id}>
-                                    {q.title || q.label || q.id} ({q.id})
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
-          </div>
-
-          {/* Questions Editor List */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 uppercase tracking-wider font-mono">
-                Questions ({editableQuestions.length})
-              </h3>
-              <span className="text-xs text-zinc-400">
-                Contact details (Name, Phone, College, Year) are automatically requested at the final
-                step.
-              </span>
-            </div>
-
-            {editableQuestions.map((q: any, idx: number) => (
-              <div
-                key={q.id || idx}
-                className="bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl p-5 shadow-xs space-y-3"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-violet-100 dark:bg-violet-950/70 text-violet-700 dark:text-violet-300 text-xs font-bold flex items-center justify-center font-mono">
-                      {idx + 1}
-                    </span>
-                    <span className="text-xs font-mono font-bold text-zinc-400">
-                      ID: {q.id}
-                    </span>
-                  </div>
-
-                  <button
-                    onClick={() => handleRemoveQuestion(idx)}
-                    className="text-rose-500 hover:text-rose-700 p-1 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
-                    title="Delete Question"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="md:col-span-2">
-                    <label className="block text-[11px] font-bold text-zinc-500 mb-1">
-                      Question Prompt / Title
-                    </label>
-                    <input
-                      type="text"
-                      value={q.title || ""}
-                      onChange={(e) => handleUpdateQuestion(idx, "title", e.target.value)}
-                      className="w-full px-3 py-1.5 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 font-semibold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-zinc-500 mb-1">
-                      Question Type
-                    </label>
-                    <select
-                      value={q.type || "single-select"}
-                      onChange={(e) => handleUpdateQuestion(idx, "type", e.target.value)}
-                      className="w-full px-3 py-1.5 text-xs rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200"
-                    >
-                      <option value="short_text">Short Text</option>
-                      <option value="long_text">Paragraph / Long Text</option>
-                      <option value="single-select">Single Choice (Radio)</option>
-                      <option value="multi-select">Multiple Choice (Checkboxes)</option>
-                      <option value="dropdown">Dropdown</option>
-                      <option value="phone">Phone Number</option>
-                      <option value="email">Email Address</option>
-                      <option value="number">Number</option>
-                      <option value="date">Date</option>
-                      <option value="rating">Rating (1–5 Stars)</option>
-                      <option value="text">Text (Legacy)</option>
-                      <option value="textarea">Textarea (Legacy)</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Options tag editor for select types */}
-                {(q.type === "single-select" || q.type === "multi-select" || q.type === "dropdown" || !q.type) && (
-                  <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800/80 space-y-2">
-                    <label className="block text-[11px] font-bold text-zinc-500">
-                      Options / Choices ({q.options?.length || 0})
-                    </label>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {(q.options || []).map((opt: string, optIdx: number) => (
-                        <span
-                          key={optIdx}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700"
-                        >
-                          <span>{opt}</span>
-                          <button
-                            onClick={() => handleRemoveOption(idx, optIdx)}
-                            className="text-zinc-400 hover:text-rose-500"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-
-                    {/* Add option input */}
-                    <div className="flex items-center gap-2 max-w-sm pt-1">
-                      <input
-                        type="text"
-                        placeholder="Add new option choice..."
-                        id={`new-opt-${idx}`}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            handleAddOption(idx, (e.target as HTMLInputElement).value);
-                            (e.target as HTMLInputElement).value = "";
-                          }
-                        }}
-                        className="flex-1 px-3 py-1 text-xs rounded-lg bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700"
-                      />
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          const input = document.getElementById(`new-opt-${idx}`) as HTMLInputElement;
-                          if (input && input.value) {
-                            handleAddOption(idx, input.value);
-                            input.value = "";
-                          }
-                        }}
-                        className="text-xs"
-                      >
-                        Add
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+        <div className="animate-fade-in">
+          <GoogleFormBuilder
+            title={editableTitle}
+            onTitleChange={setEditableTitle}
+            description={editableDescription}
+            onDescriptionChange={setEditableDescription}
+            isActive={editableIsActive}
+            onIsActiveChange={setEditableIsActive}
+            questions={editableQuestions}
+            onQuestionsChange={setEditableQuestions}
+            displayStyle={editableDisplayStyle}
+            onDisplayStyleChange={setEditableDisplayStyle}
+            passMapping={editablePassMapping}
+            onPassMappingChange={setEditablePassMapping}
+            isLegacySurvey={isLegacySurvey}
+            isSaving={isSaving}
+            hasUnsavedChanges={hasUnsavedChanges}
+            saveSuccessMsg={saveSuccessMsg}
+            saveErrorMsg={saveErrorMsg}
+            onSave={handleSaveSchema}
+            publicUrl={getSurveyPublicUrl(survey.slug)}
+          />
         </div>
       )}
 
@@ -1327,10 +868,19 @@ export default function SurveyDetailPage() {
 
                   <div className="space-y-3">
                     {questionEntries.map(([qKey, aVal]: [string, any]) => {
+                      const schemaQ = editableQuestions.find((sq: any) => sq.id === qKey);
                       const meta = ELABORATED_QUESTIONS[qKey];
-                      const questionNum = meta?.num;
-                      const questionTitle = meta?.title || qKey.replace(/_/g, " ");
-                      const questionSubtitle = meta?.subtitle;
+                      const questionNum =
+                        meta?.num ??
+                        (schemaQ
+                          ? editableQuestions
+                              .filter((sq: any) => !isSectionType(sq.type))
+                              .findIndex((sq: any) => sq.id === qKey) + 1
+                          : undefined);
+                      const questionTitle =
+                        meta?.title || schemaQ?.title || schemaQ?.label || qKey.replace(/_/g, " ");
+                      const questionSubtitle =
+                        meta?.subtitle || schemaQ?.description || schemaQ?.subtitle;
 
                       // Resolve value: If "__OTHER__", fetch the other text input
                       const otherValue = answersObj[`${qKey}_other`];
