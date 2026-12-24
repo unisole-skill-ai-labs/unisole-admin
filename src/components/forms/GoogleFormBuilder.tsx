@@ -7,7 +7,6 @@ import {
   ChevronUp,
   ChevronDown,
   Save,
-  Eye,
   X,
   CheckCircle2,
   AlertCircle,
@@ -64,39 +63,34 @@ interface GoogleFormBuilderProps {
   saveSuccessMsg: string;
   saveErrorMsg: string;
   onSave: () => void;
-  publicUrl: string;
+  publicUrl?: string;
 }
 
 function getTypeIcon(type?: string) {
   const t = normalizeQuestionType(type);
   switch (t) {
     case "short_text":
-      return <AlignLeft className="w-4 h-4 text-slate-500 rotate-0" />;
     case "long_text":
-      return <AlignLeft className="w-4 h-4 text-slate-500" />;
+      return <AlignLeft className="w-4 h-4 text-zinc-400 shrink-0" />;
     case "single-select":
-      return <Circle className="w-4 h-4 text-[#5746e3]" />;
+      return <Circle className="w-4 h-4 text-[#5746e3] shrink-0" />;
     case "multi-select":
-      return <ListChecks className="w-4 h-4 text-[#5746e3]" />;
+      return <ListChecks className="w-4 h-4 text-[#5746e3] shrink-0" />;
     case "dropdown":
-      return <ChevronDownSquare className="w-4 h-4 text-[#5746e3]" />;
+      return <ChevronDownSquare className="w-4 h-4 text-[#5746e3] shrink-0" />;
     case "phone":
-      return <Phone className="w-4 h-4 text-emerald-600" />;
+      return <Phone className="w-4 h-4 text-emerald-500 shrink-0" />;
     case "email":
-      return <Mail className="w-4 h-4 text-blue-600" />;
+      return <Mail className="w-4 h-4 text-blue-500 shrink-0" />;
     case "number":
-      return <Hash className="w-4 h-4 text-amber-600" />;
+      return <Hash className="w-4 h-4 text-amber-500 shrink-0" />;
     case "date":
-      return <Calendar className="w-4 h-4 text-rose-500" />;
+      return <Calendar className="w-4 h-4 text-rose-500 shrink-0" />;
     case "rating":
-      return <Star className="w-4 h-4 text-amber-500" />;
+      return <Star className="w-4 h-4 text-amber-500 shrink-0" />;
     default:
-      return <ShortTextPlaceholder />;
+      return <AlignLeft className="w-4 h-4 text-zinc-400 shrink-0" />;
   }
-}
-
-function ShortTextPlaceholder() {
-  return <AlignLeft className="w-4 h-4 text-slate-500" />;
 }
 
 export default function GoogleFormBuilder({
@@ -118,15 +112,14 @@ export default function GoogleFormBuilder({
   saveSuccessMsg,
   saveErrorMsg,
   onSave,
-  publicUrl,
 }: GoogleFormBuilderProps) {
-  // "header" | question index
   const [activeId, setActiveId] = useState<string>("header");
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const [showDescIds, setShowDescIds] = useState<Record<string, boolean>>({});
-  const [showAdvanced, setShowAdvanced] = useState(displayStyle === "BOARDING_PASS");
+  const [showStyleSettings, setShowStyleSettings] = useState(displayStyle === "BOARDING_PASS");
   const optionFocusRef = useRef<{ qId: string; optIdx: number } | null>(null);
+  const newItemFocusRef = useRef<string | null>(null);
 
   // Ctrl+S / Cmd+S to save
   useEffect(() => {
@@ -140,17 +133,39 @@ export default function GoogleFormBuilder({
     return () => window.removeEventListener("keydown", handler);
   }, [onSave]);
 
-  // Focus newly added option input
+  // Focus newly added option input cleanly without shifting scroll
   useEffect(() => {
     if (optionFocusRef.current) {
       const { qId, optIdx } = optionFocusRef.current;
       const el = document.getElementById(`opt-input-${qId}-${optIdx}`) as HTMLInputElement | null;
       if (el) {
-        el.focus();
+        el.focus({ preventScroll: true });
         el.select();
       }
       optionFocusRef.current = null;
     }
+  }, [questions]);
+
+  // Focus newly added question/section title and gently reveal only if offscreen
+  useEffect(() => {
+    if (!newItemFocusRef.current) return;
+    const targetId = newItemFocusRef.current;
+    newItemFocusRef.current = null;
+
+    requestAnimationFrame(() => {
+      const card = document.getElementById(`q-card-${targetId}`);
+      if (!card) return;
+      const rect = card.getBoundingClientRect();
+      const isOffscreen = rect.top < 72 || rect.bottom > window.innerHeight - 24;
+      if (isOffscreen) {
+        card.scrollIntoView({ behavior: "auto", block: "nearest" });
+      }
+      const input = document.getElementById(`q-title-${targetId}`) as HTMLInputElement | null;
+      if (input) {
+        input.focus({ preventScroll: true });
+        input.select();
+      }
+    });
   }, [questions]);
 
   const updateQuestion = (idx: number, patch: Partial<FormQuestion>) => {
@@ -168,48 +183,31 @@ export default function GoogleFormBuilder({
     updateQuestion(idx, patch);
   };
 
+  const getInsertIndex = (afterIdx?: number) => {
+    if (afterIdx !== undefined) return afterIdx + 1;
+    if (activeId !== "header") {
+      const found = questions.findIndex((q) => q.id === activeId);
+      if (found >= 0) return found + 1;
+    }
+    return questions.length;
+  };
+
   const handleAddQuestion = (afterIdx?: number) => {
     const newQ = createEmptyQuestion("single-select");
     const copy = [...questions];
-    const insertAt =
-      afterIdx !== undefined
-        ? afterIdx + 1
-        : activeId !== "header"
-        ? Math.max(
-            0,
-            copy.findIndex((q) => q.id === activeId) + 1
-          )
-        : copy.length;
-    copy.splice(insertAt, 0, newQ);
+    copy.splice(getInsertIndex(afterIdx), 0, newQ);
     onQuestionsChange(copy);
     setActiveId(newQ.id);
-    setTimeout(() => {
-      document.getElementById(`q-card-${newQ.id}`)?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-    }, 60);
+    newItemFocusRef.current = newQ.id;
   };
 
-  const handleAddSection = () => {
+  const handleAddSection = (afterIdx?: number) => {
     const sec = createSectionBreak();
     const copy = [...questions];
-    const insertAt =
-      activeId !== "header"
-        ? Math.max(
-            0,
-            copy.findIndex((q) => q.id === activeId) + 1
-          )
-        : copy.length;
-    copy.splice(insertAt, 0, sec);
+    copy.splice(getInsertIndex(afterIdx), 0, sec);
     onQuestionsChange(copy);
     setActiveId(sec.id);
-    setTimeout(() => {
-      document.getElementById(`q-card-${sec.id}`)?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-    }, 60);
+    newItemFocusRef.current = sec.id;
   };
 
   const handleDuplicateQuestion = (idx: number) => {
@@ -222,6 +220,7 @@ export default function GoogleFormBuilder({
     copy.splice(idx + 1, 0, clone);
     onQuestionsChange(copy);
     setActiveId(clone.id);
+    newItemFocusRef.current = clone.id;
   };
 
   const handleDeleteQuestion = (idx: number) => {
@@ -230,8 +229,7 @@ export default function GoogleFormBuilder({
     if (copy.length === 0) {
       setActiveId("header");
     } else {
-      const nextActive = copy[Math.min(idx, copy.length - 1)];
-      setActiveId(nextActive.id);
+      setActiveId(copy[Math.min(idx, copy.length - 1)].id);
     }
   };
 
@@ -265,19 +263,15 @@ export default function GoogleFormBuilder({
     updateQuestion(qIdx, { options: currentOpts });
   };
 
-  // Drag and Drop handlers
-  const onDragStart = (idx: number) => {
-    setDragIdx(idx);
-  };
+  // Drag & drop
+  const onDragStart = (idx: number) => setDragIdx(idx);
   const onDragOver = (e: React.DragEvent, idx: number) => {
     e.preventDefault();
     if (dragOverIdx !== idx) setDragOverIdx(idx);
   };
   const onDrop = (e: React.DragEvent, idx: number) => {
     e.preventDefault();
-    if (dragIdx !== null && dragIdx !== idx) {
-      handleMoveQuestion(dragIdx, idx);
-    }
+    if (dragIdx !== null && dragIdx !== idx) handleMoveQuestion(dragIdx, idx);
     setDragIdx(null);
     setDragOverIdx(null);
   };
@@ -286,159 +280,115 @@ export default function GoogleFormBuilder({
     setDragOverIdx(null);
   };
 
-  // Compute question display numbers (skipping section headers)
   let runningNum = 0;
   const totalSections = questions.filter((q) => isSectionType(q.type)).length;
   let runningSec = 0;
 
   return (
-    <div className="relative rounded-3xl bg-[#f3f2fb] dark:bg-zinc-950/90 border border-slate-200/80 dark:border-zinc-800/80 px-3 sm:px-6 py-6 sm:py-8 transition-colors">
-      {/* Top Floating Status / Save Bar */}
-      <div className="max-w-3xl mx-auto mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 text-xs">
+    <div className="max-w-2xl mx-auto pt-1 pb-20">
+      {/* Compact Save Status Bar */}
+      <div className="flex items-center justify-between gap-3 mb-4 min-h-[34px]">
+        <div className="text-xs">
           {saveSuccessMsg ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-semibold">
+            <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
               <CheckCircle2 className="w-3.5 h-3.5" />
               {saveSuccessMsg}
             </span>
           ) : saveErrorMsg ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-semibold">
+            <span className="inline-flex items-center gap-1.5 text-rose-600 dark:text-rose-400 font-medium">
               <AlertCircle className="w-3.5 h-3.5" />
               {saveErrorMsg}
             </span>
           ) : hasUnsavedChanges ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-semibold">
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-              Unsaved changes (Ctrl+S to save)
+            <span className="inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400 font-medium">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+              Unsaved changes
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/80 dark:bg-zinc-900/80 text-slate-500 dark:text-zinc-400 border border-slate-200/70 dark:border-zinc-800 font-medium">
+            <span className="inline-flex items-center gap-1.5 text-zinc-400 font-medium">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-              All changes saved
+              Saved
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <a
-            href={publicUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 hover:border-[#5746e3]/50 hover:text-[#5746e3] transition shadow-xs"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span>Preview</span>
-          </a>
-
-          <button
-            type="button"
-            onClick={onSave}
-            disabled={isSaving}
-            className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer disabled:opacity-60 ${
-              hasUnsavedChanges
-                ? "bg-[#5746e3] hover:bg-[#4636c7] text-white ring-2 ring-[#5746e3]/30"
-                : "bg-[#5746e3] hover:bg-[#4636c7] text-white"
-            }`}
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{isSaving ? "Saving..." : "Save Form"}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onSave}
+          disabled={isSaving}
+          className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-60 ${
+            hasUnsavedChanges
+              ? "bg-[#5746e3] hover:bg-[#4636c7] text-white"
+              : "bg-zinc-200/80 dark:bg-zinc-800 hover:bg-zinc-300/80 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200"
+          }`}
+        >
+          <Save className="w-3.5 h-3.5" />
+          <span>{isSaving ? "Saving..." : "Save"}</span>
+        </button>
       </div>
 
-      {/* Main Editor Grid: Centered Public-View Canvas + Sticky Google Forms Side Toolbar */}
-      <div className="max-w-3xl mx-auto relative flex gap-4 items-start">
-        <div className="flex-1 min-w-0 space-y-4 pb-16">
-          {/* =====================================================
-              FORM HEADER CARD (Matches Screenshot 2 Public View!)
-          ===================================================== */}
+      {/* Main Canvas + Minimal Side Rail */}
+      <div className="relative flex gap-3 items-start">
+        <div className="flex-1 min-w-0 space-y-3">
+          {/* Header Card */}
           <div
             onClick={() => setActiveId("header")}
-            className={`bg-white dark:bg-zinc-900 rounded-2xl shadow-sm border border-slate-200 dark:border-zinc-800 overflow-hidden transition-all cursor-text ${
-              activeId === "header"
-                ? "ring-1 ring-[#5746e3]/20 shadow-md"
-                : "hover:border-slate-300 dark:hover:border-zinc-700"
+            className={`bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden cursor-text ${
+              activeId === "header" ? "border-l-4 border-l-[#5746e3]" : ""
             }`}
           >
-            {/* Signature Purple/Indigo Top Accent Bar from Public View */}
-            <div className="h-2.5 w-full bg-[#5746e3]" />
-
-            <div
-              className={`p-6 sm:p-7 space-y-4 transition-all ${
-                activeId === "header" ? "border-l-[6px] border-l-[#5746e3]" : "border-l-[6px] border-l-transparent"
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#5746e3] dark:text-[#8b7ff5] uppercase tracking-wider">
-                  Unisole Form Builder
-                </span>
+            <div className="h-2 bg-[#5746e3]" />
+            <div className="p-5 sm:p-6 space-y-3">
+              <div className="flex items-start justify-between gap-4">
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => onTitleChange(e.target.value)}
+                  placeholder="Form title"
+                  className="flex-1 min-w-0 text-2xl font-bold text-zinc-900 dark:text-white bg-transparent border-b border-transparent focus:border-[#5746e3] focus:outline-none pb-0.5 placeholder:text-zinc-400"
+                />
 
                 <label
                   onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer select-none"
+                  className="inline-flex items-center gap-2 pt-1.5 text-xs text-zinc-500 dark:text-zinc-400 cursor-pointer select-none shrink-0"
+                  title="Accepting responses"
                 >
-                  <span className={isActive ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400"}>
-                    {isActive ? "Accepting responses" : "Closed"}
-                  </span>
+                  <span className="hidden sm:inline">{isActive ? "Open" : "Closed"}</span>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={isActive}
                     onClick={() => onIsActiveChange(!isActive)}
-                    className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
-                      isActive ? "bg-[#5746e3]" : "bg-slate-300 dark:bg-zinc-700"
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                      isActive ? "bg-[#5746e3]" : "bg-zinc-300 dark:bg-zinc-700"
                     }`}
                   >
                     <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform mt-0.5 ${
-                        isActive ? "translate-x-4.5" : "translate-x-0.5"
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                        isActive ? "translate-x-4" : "translate-x-1"
                       }`}
                     />
                   </button>
                 </label>
               </div>
 
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => onTitleChange(e.target.value)}
-                placeholder="Untitled form"
-                className="w-full text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight bg-transparent border-b border-transparent hover:border-slate-200 dark:hover:border-zinc-700 focus:border-[#5746e3] focus:outline-none pb-1 transition-colors placeholder:text-slate-300"
-              />
-
               <textarea
-                rows={Math.max(2, (description.match(/\n/g)?.length || 0) + 1)}
+                rows={Math.max(1, (description.match(/\n/g)?.length || 0) + 1)}
                 value={description}
                 onChange={(e) => onDescriptionChange(e.target.value)}
-                placeholder="Form description (tell respondents what this form is about...)"
-                className="w-full text-sm text-slate-600 dark:text-slate-300 leading-relaxed bg-slate-50/70 dark:bg-zinc-800/40 rounded-xl px-3.5 py-2.5 border border-slate-100 dark:border-zinc-800 focus:border-[#5746e3] focus:bg-white dark:focus:bg-zinc-900 focus:outline-none resize-none transition-colors placeholder:text-slate-400"
+                placeholder="Form description (optional)"
+                className="w-full text-sm text-zinc-600 dark:text-zinc-300 bg-transparent border-b border-transparent hover:border-zinc-200 dark:hover:border-zinc-700 focus:border-[#5746e3] focus:outline-none resize-none py-1 placeholder:text-zinc-500"
               />
-
-              <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between text-xs">
-                <span className="text-red-500 font-medium">* Indicates required question</span>
-                <span className="text-slate-400 font-mono">
-                  {questions.filter((q) => !isSectionType(q.type)).length} questions
-                  {totalSections > 0 ? ` • ${totalSections} sections` : ""}
-                </span>
-              </div>
             </div>
           </div>
 
-          {/* =====================================================
-              EMPTY STATE
-          ===================================================== */}
+          {/* Empty State */}
           {questions.length === 0 && (
-            <div className="bg-white dark:bg-zinc-900 rounded-2xl border-2 border-dashed border-slate-300 dark:border-zinc-700 p-10 text-center space-y-3">
-              <p className="text-sm font-semibold text-slate-700 dark:text-zinc-300">
-                Your form has no questions yet
-              </p>
-              <p className="text-xs text-slate-500 dark:text-zinc-400">
-                Click the button below to add your first question, just like Google Forms.
-              </p>
+            <div className="bg-white dark:bg-zinc-900 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 p-8 text-center">
               <button
                 type="button"
                 onClick={() => handleAddQuestion()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#5746e3] hover:bg-[#4636c7] text-white text-xs font-bold shadow-xs cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#5746e3] hover:bg-[#4636c7] text-white text-xs font-semibold cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Question</span>
@@ -446,16 +396,11 @@ export default function GoogleFormBuilder({
             </div>
           )}
 
-          {/* =====================================================
-              QUESTION & SECTION CARDS
-          ===================================================== */}
+          {/* Questions & Sections */}
           {questions.map((q, idx) => {
             const isSection = isSectionType(q.type);
-            if (isSection) {
-              runningSec += 1;
-            } else {
-              runningNum += 1;
-            }
+            if (isSection) runningSec += 1;
+            else runningNum += 1;
             const displayNum = runningNum;
             const displaySecNum = runningSec;
             const isFocused = activeId === q.id;
@@ -466,7 +411,7 @@ export default function GoogleFormBuilder({
             if (isSection) {
               return (
                 <div
-                  key={q.id || idx}
+                  key={q.id}
                   id={`q-card-${q.id}`}
                   draggable
                   onDragStart={() => onDragStart(idx)}
@@ -474,369 +419,39 @@ export default function GoogleFormBuilder({
                   onDrop={(e) => onDrop(e, idx)}
                   onDragEnd={onDragEnd}
                   onClick={() => setActiveId(q.id)}
-                  className={`group rounded-2xl overflow-hidden transition-all cursor-pointer ${
-                    isDropTarget ? "ring-2 ring-[#5746e3] translate-y-0.5" : ""
-                  } ${
-                    isFocused
-                      ? "bg-white dark:bg-zinc-900 shadow-md border border-slate-200 dark:border-zinc-700"
-                      : "bg-white/95 dark:bg-zinc-900/90 shadow-sm border border-slate-200 dark:border-zinc-800 hover:border-slate-300"
+                  className={`bg-white dark:bg-zinc-900 rounded-xl border overflow-hidden cursor-pointer ${
+                    isDropTarget
+                      ? "border-[#5746e3] ring-1 ring-[#5746e3]"
+                      : isFocused
+                      ? "border-zinc-300 dark:border-zinc-700 border-l-4 border-l-[#5746e3]"
+                      : "border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700"
                   }`}
                 >
-                  {/* Section header pill bar */}
-                  <div className="bg-[#5746e3] px-4 py-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-white">
-                    <span>Section {displaySecNum} of {totalSections}</span>
-                    <div className="flex items-center gap-1 opacity-80">
-                      <GripVertical className="w-3.5 h-3.5 cursor-grab" />
-                    </div>
+                  <div className="bg-[#5746e3] px-4 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-white">
+                    <span>
+                      Section {displaySecNum} of {totalSections}
+                    </span>
+                    <GripVertical className="w-3.5 h-3.5 opacity-80 cursor-grab" />
                   </div>
-                  <div
-                    className={`p-5 space-y-2 ${
-                      isFocused ? "border-l-[6px] border-l-[#5746e3]" : "border-l-[6px] border-l-transparent"
-                    }`}
-                  >
+                  <div className="p-4 sm:p-5 space-y-2">
                     {isFocused ? (
                       <>
                         <input
+                          id={`q-title-${q.id}`}
                           type="text"
                           value={q.title || ""}
                           onChange={(e) => updateQuestion(idx, { title: e.target.value })}
                           placeholder="Section title"
-                          className="w-full text-lg font-bold text-slate-900 dark:text-white bg-transparent border-b border-slate-200 dark:border-zinc-700 focus:border-[#5746e3] focus:outline-none pb-1"
+                          className="w-full text-base font-bold text-zinc-900 dark:text-white bg-transparent border-b border-zinc-200 dark:border-zinc-700 focus:border-[#5746e3] focus:outline-none pb-1"
                         />
                         <input
                           type="text"
                           value={q.description || ""}
                           onChange={(e) => updateQuestion(idx, { description: e.target.value })}
-                          placeholder="Section description (optional)"
-                          className="w-full text-xs text-slate-600 dark:text-slate-300 bg-transparent border-b border-transparent focus:border-[#5746e3] focus:outline-none py-1"
+                          placeholder="Description (optional)"
+                          className="w-full text-xs text-zinc-500 dark:text-zinc-400 bg-transparent border-b border-transparent focus:border-[#5746e3] focus:outline-none py-1"
                         />
-                        <div className="pt-3 mt-2 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); handleMoveQuestion(idx, idx - 1); }}
-                            disabled={idx === 0}
-                            className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-30"
-                            title="Move up"
-                          >
-                            <ChevronUp className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); handleMoveQuestion(idx, idx + 1); }}
-                            disabled={idx === questions.length - 1}
-                            className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-30"
-                            title="Move down"
-                          >
-                            <ChevronDown className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); handleDuplicateQuestion(idx); }}
-                            className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-zinc-800"
-                            title="Duplicate section"
-                          >
-                            <Copy className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); handleDeleteQuestion(idx); }}
-                            className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                            title="Delete section"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <div>
-                        <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                          {q.title || "Untitled section"}
-                        </h3>
-                        {q.description && (
-                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                            {q.description}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            }
-
-            return (
-              <div
-                key={q.id || idx}
-                id={`q-card-${q.id}`}
-                draggable
-                onDragStart={() => onDragStart(idx)}
-                onDragOver={(e) => onDragOver(e, idx)}
-                onDrop={(e) => onDrop(e, idx)}
-                onDragEnd={onDragEnd}
-                onClick={() => setActiveId(q.id)}
-                className={`group bg-white dark:bg-zinc-900 rounded-2xl border transition-all relative overflow-hidden ${
-                  isDropTarget ? "ring-2 ring-[#5746e3] translate-y-0.5" : ""
-                } ${
-                  isFocused
-                    ? "border-slate-200 dark:border-zinc-700 shadow-lg"
-                    : "border-slate-200 dark:border-zinc-800 shadow-sm hover:border-slate-300 dark:hover:border-zinc-700 cursor-pointer"
-                }`}
-              >
-                {/* Drag Handle centered at top (classic Google Forms cue) */}
-                <div
-                  className={`flex justify-center pt-1.5 pb-0.5 transition-opacity ${
-                    isFocused ? "opacity-60" : "opacity-0 group-hover:opacity-50"
-                  }`}
-                >
-                  <GripVertical className="w-4 h-4 text-slate-400 rotate-90 cursor-grab active:cursor-grabbing" />
-                </div>
-
-                <div
-                  className={`px-6 pb-6 pt-2 transition-all ${
-                    isFocused
-                      ? "border-l-[6px] border-l-[#5746e3]"
-                      : "border-l-[6px] border-l-transparent"
-                  }`}
-                >
-                  {isFocused ? (
-                    /* =============================================
-                       EDIT MODE (Google Forms Active Card)
-                    ============================================= */
-                    <div className="space-y-4">
-                      {/* Row 1: Question Title + Type Dropdown */}
-                      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-start">
-                        <div className="flex-1 flex items-center gap-2 bg-slate-50 dark:bg-zinc-800/70 rounded-t-lg px-3.5 py-2.5 border-b-2 border-slate-300 dark:border-zinc-600 focus-within:border-[#5746e3] transition-colors">
-                          <span className="text-sm font-bold text-[#5746e3] dark:text-[#8b7ff5] shrink-0">
-                            {displayNum}.
-                          </span>
-                          <input
-                            type="text"
-                            value={q.title || ""}
-                            onChange={(e) => updateQuestion(idx, { title: e.target.value })}
-                            placeholder="Question"
-                            className="w-full text-base font-semibold text-slate-900 dark:text-white bg-transparent focus:outline-none placeholder:text-slate-400"
-                          />
-                        </div>
-
-                        <div className="relative sm:w-52 shrink-0">
-                          <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:border-slate-300">
-                            {getTypeIcon(qType)}
-                            <select
-                              value={qType}
-                              onChange={(e) =>
-                                handleTypeChange(idx, e.target.value as FormQuestionType)
-                              }
-                              className="w-full text-xs font-semibold text-slate-800 dark:text-zinc-100 bg-transparent focus:outline-none cursor-pointer"
-                            >
-                              {QUESTION_TYPE_OPTIONS.map((opt) => (
-                                <option
-                                  key={opt.value}
-                                  value={opt.value}
-                                  className="text-slate-900 bg-white"
-                                >
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Optional Description / Helper text */}
-                      {showDesc ? (
-                        <input
-                          type="text"
-                          value={q.description ?? q.subtitle ?? ""}
-                          onChange={(e) =>
-                            updateQuestion(idx, { description: e.target.value, subtitle: undefined })
-                          }
-                          placeholder="Description (optional helper text shown under question)"
-                          className="w-full text-xs text-slate-600 dark:text-slate-300 bg-transparent border-b border-slate-200 dark:border-zinc-700 focus:border-[#5746e3] focus:outline-none py-1.5"
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setShowDescIds((prev) => ({ ...prev, [q.id]: true }));
-                          }}
-                          className="text-[11px] font-medium text-slate-400 hover:text-[#5746e3] transition-colors"
-                        >
-                          + Add description
-                        </button>
-                      )}
-
-                      {/* Type-specific Inline Editor */}
-                      <div className="pt-1">
-                        {isChoiceType(qType) && (
-                          <div className="space-y-2">
-                            {(q.options || []).map((opt, optIdx) => (
-                              <div key={optIdx} className="flex items-center gap-3 group/opt">
-                                {qType === "single-select" && (
-                                  <Circle className="w-4 h-4 text-slate-300 dark:text-zinc-600 shrink-0" />
-                                )}
-                                {qType === "multi-select" && (
-                                  <Square className="w-4 h-4 text-slate-300 dark:text-zinc-600 shrink-0" />
-                                )}
-                                {qType === "dropdown" && (
-                                  <span className="text-xs font-mono text-slate-400 w-4 text-center shrink-0">
-                                    {optIdx + 1}.
-                                  </span>
-                                )}
-                                <input
-                                  id={`opt-input-${q.id}-${optIdx}`}
-                                  type="text"
-                                  value={opt}
-                                  onChange={(e) => handleUpdateOption(idx, optIdx, e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter") {
-                                      e.preventDefault();
-                                      handleAddOption(idx, true);
-                                    }
-                                  }}
-                                  placeholder={`Option ${optIdx + 1}`}
-                                  className="flex-1 text-sm text-slate-800 dark:text-slate-100 bg-transparent border-b border-transparent hover:border-slate-200 dark:hover:border-zinc-700 focus:border-[#5746e3] focus:outline-none py-1 transition-colors"
-                                />
-                                {(q.options || []).length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleRemoveOption(idx, optIdx);
-                                    }}
-                                    className="p-1 rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-60 group-hover/opt:opacity-100 transition"
-                                    title="Remove option"
-                                  >
-                                    <X className="w-4 h-4" />
-                                  </button>
-                                )}
-                              </div>
-                            ))}
-
-                            {/* Other option indicator */}
-                            {q.allowOther && qType !== "dropdown" && (
-                              <div className="flex items-center gap-3 text-sm text-slate-400">
-                                {qType === "single-select" ? (
-                                  <Circle className="w-4 h-4 text-slate-300 shrink-0" />
-                                ) : (
-                                  <Square className="w-4 h-4 text-slate-300 shrink-0" />
-                                )}
-                                <span className="flex-1 border-b border-dashed border-slate-300 dark:border-zinc-700 py-1">
-                                  Other...
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    updateQuestion(idx, { allowOther: false });
-                                  }}
-                                  className="p-1 rounded-md text-slate-400 hover:text-rose-500"
-                                  title='Remove "Other" option'
-                                >
-                                  <X className="w-4 h-4" />
-                                </button>
-                              </div>
-                            )}
-
-                            {/* Add Option / Add Other row */}
-                            <div className="flex flex-wrap items-center gap-2 pt-1 pl-7 text-xs">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleAddOption(idx, true);
-                                }}
-                                className="font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white border-b border-transparent hover:border-slate-300 py-0.5 cursor-pointer"
-                              >
-                                Add option
-                              </button>
-                              {qType !== "dropdown" && !q.allowOther && (
-                                <>
-                                  <span className="text-slate-400">or</span>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      updateQuestion(idx, { allowOther: true });
-                                    }}
-                                    className="font-semibold text-[#5746e3] dark:text-[#8b7ff5] hover:underline py-0.5 cursor-pointer"
-                                  >
-                                    add "Other"
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        )}
-
-                        {qType === "short_text" && (
-                          <div className="max-w-md space-y-1.5">
-                            <input
-                              type="text"
-                              value={q.placeholder || ""}
-                              onChange={(e) => updateQuestion(idx, { placeholder: e.target.value })}
-                              placeholder="Short answer text (optional placeholder)"
-                              className="w-full text-sm text-slate-500 dark:text-slate-400 bg-transparent border-b border-dotted border-slate-300 dark:border-zinc-700 focus:border-[#5746e3] focus:outline-none py-1.5"
-                            />
-                          </div>
-                        )}
-
-                        {qType === "long_text" && (
-                          <div className="max-w-lg">
-                            <input
-                              type="text"
-                              value={q.placeholder || ""}
-                              onChange={(e) => updateQuestion(idx, { placeholder: e.target.value })}
-                              placeholder="Long answer text (optional placeholder)"
-                              className="w-full text-sm text-slate-500 dark:text-slate-400 bg-transparent border-b border-dotted border-slate-300 dark:border-zinc-700 focus:border-[#5746e3] focus:outline-none py-1.5"
-                            />
-                          </div>
-                        )}
-
-                        {qType === "phone" && (
-                          <div className="max-w-xs border-b border-dotted border-slate-300 dark:border-zinc-700 py-1.5 text-sm font-mono text-slate-400">
-                            10-digit mobile number
-                          </div>
-                        )}
-
-                        {qType === "email" && (
-                          <div className="max-w-xs border-b border-dotted border-slate-300 dark:border-zinc-700 py-1.5 text-sm text-slate-400">
-                            name@example.com
-                          </div>
-                        )}
-
-                        {qType === "number" && (
-                          <div className="max-w-[160px] border-b border-dotted border-slate-300 dark:border-zinc-700 py-1.5 text-sm text-slate-400">
-                            123
-                          </div>
-                        )}
-
-                        {qType === "date" && (
-                          <div className="inline-flex items-center gap-2 border-b border-dotted border-slate-300 dark:border-zinc-700 py-1.5 text-sm text-slate-400">
-                            <span>Day, Month, Year</span>
-                            <Calendar className="w-4 h-4" />
-                          </div>
-                        )}
-
-                        {qType === "rating" && (
-                          <div className="flex items-center gap-2 py-1">
-                            {[1, 2, 3, 4, 5].map((n) => (
-                              <div key={n} className="flex flex-col items-center gap-1">
-                                <span className="text-[11px] text-slate-400">{n}</span>
-                                <Star className="w-6 h-6 text-slate-300 dark:text-zinc-600" />
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Bottom Google Forms Action Bar */}
-                      <div className="pt-4 mt-2 border-t border-slate-100 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-                        <span className="text-[10px] font-mono text-slate-400">
-                          key: {q.id}
-                        </span>
-
-                        <div className="flex items-center gap-1">
+                        <div className="pt-2 flex items-center justify-end gap-1">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -844,7 +459,7 @@ export default function GoogleFormBuilder({
                               handleMoveQuestion(idx, idx - 1);
                             }}
                             disabled={idx === 0}
-                            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-30 transition"
+                            className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30"
                             title="Move up"
                           >
                             <ChevronUp className="w-4 h-4" />
@@ -856,7 +471,7 @@ export default function GoogleFormBuilder({
                               handleMoveQuestion(idx, idx + 1);
                             }}
                             disabled={idx === questions.length - 1}
-                            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-30 transition"
+                            className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30"
                             title="Move down"
                           >
                             <ChevronDown className="w-4 h-4" />
@@ -867,7 +482,7 @@ export default function GoogleFormBuilder({
                               e.stopPropagation();
                               handleDuplicateQuestion(idx);
                             }}
-                            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition"
+                            className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                             title="Duplicate"
                           >
                             <Copy className="w-4 h-4" />
@@ -878,221 +493,474 @@ export default function GoogleFormBuilder({
                               e.stopPropagation();
                               handleDeleteQuestion(idx);
                             }}
-                            className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
+                            className="p-1.5 rounded-md text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                             title="Delete"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
-
-                          <div className="w-px h-5 bg-slate-200 dark:bg-zinc-700 mx-2" />
-
-                          <label
-                            onClick={(e) => e.stopPropagation()}
-                            className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-zinc-300 cursor-pointer select-none"
-                          >
-                            <span>Required</span>
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={Boolean(q.required)}
-                              onClick={() => updateQuestion(idx, { required: !q.required })}
-                              className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
-                                q.required ? "bg-[#5746e3]" : "bg-slate-300 dark:bg-zinc-700"
-                              }`}
-                            >
-                              <span
-                                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform mt-0.5 ${
-                                  q.required ? "translate-x-4.5" : "translate-x-0.5"
-                                }`}
-                              />
-                            </button>
-                          </label>
                         </div>
+                      </>
+                    ) : (
+                      <div>
+                        <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                          {q.title || "Untitled section"}
+                        </h3>
+                        {q.description && (
+                          <p className="text-xs text-zinc-500 mt-0.5">{q.description}</p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={q.id}
+                id={`q-card-${q.id}`}
+                draggable
+                onDragStart={() => onDragStart(idx)}
+                onDragOver={(e) => onDragOver(e, idx)}
+                onDrop={(e) => onDrop(e, idx)}
+                onDragEnd={onDragEnd}
+                onClick={() => setActiveId(q.id)}
+                className={`group bg-white dark:bg-zinc-900 rounded-xl border p-5 cursor-pointer ${
+                  isDropTarget
+                    ? "border-[#5746e3] ring-1 ring-[#5746e3]"
+                    : isFocused
+                    ? "border-zinc-300 dark:border-zinc-700 border-l-4 border-l-[#5746e3]"
+                    : "border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700"
+                }`}
+              >
+                {isFocused ? (
+                  <div className="space-y-3.5">
+                    {/* Row 1: Title + Type selector */}
+                    <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+                      <div className="flex-1 flex items-center gap-2 border-b border-zinc-300 dark:border-zinc-700 focus-within:border-[#5746e3] pb-1.5">
+                        <span className="text-sm font-semibold text-[#5746e3] dark:text-[#8b7ff5] shrink-0">
+                          {displayNum}.
+                        </span>
+                        <input
+                          id={`q-title-${q.id}`}
+                          type="text"
+                          value={q.title || ""}
+                          onChange={(e) => updateQuestion(idx, { title: e.target.value })}
+                          placeholder="Question"
+                          className="w-full text-sm sm:text-base font-semibold text-zinc-900 dark:text-white bg-transparent focus:outline-none placeholder:text-zinc-500"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-2 px-2.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 sm:w-44 shrink-0">
+                        {getTypeIcon(qType)}
+                        <select
+                          value={qType}
+                          onChange={(e) =>
+                            handleTypeChange(idx, e.target.value as FormQuestionType)
+                          }
+                          className="w-full text-xs font-medium text-zinc-800 dark:text-zinc-100 bg-transparent focus:outline-none cursor-pointer"
+                        >
+                          {QUESTION_TYPE_OPTIONS.map((opt) => (
+                            <option
+                              key={opt.value}
+                              value={opt.value}
+                              className="text-zinc-900 bg-white"
+                            >
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
-                  ) : (
-                    /* =============================================
-                       PREVIEW MODE (Matches Public View!)
-                    ============================================= */
-                    <div className="space-y-3">
+
+                    {/* Optional description */}
+                    {showDesc ? (
+                      <input
+                        type="text"
+                        value={q.description ?? q.subtitle ?? ""}
+                        onChange={(e) =>
+                          updateQuestion(idx, { description: e.target.value, subtitle: undefined })
+                        }
+                        placeholder="Helper text (optional)"
+                        className="w-full text-xs text-zinc-500 dark:text-zinc-400 bg-transparent border-b border-zinc-200 dark:border-zinc-700 focus:border-[#5746e3] focus:outline-none py-1"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowDescIds((prev) => ({ ...prev, [q.id]: true }));
+                        }}
+                        className="text-[11px] text-zinc-400 hover:text-[#5746e3]"
+                      >
+                        + Helper text
+                      </button>
+                    )}
+
+                    {/* Answer Editor / Input preview */}
+                    <div>
+                      {isChoiceType(qType) && (
+                        <div className="space-y-2">
+                          {(q.options || []).map((opt, optIdx) => (
+                            <div key={optIdx} className="flex items-center gap-2.5">
+                              {qType === "single-select" && (
+                                <Circle className="w-4 h-4 text-zinc-400 shrink-0" />
+                              )}
+                              {qType === "multi-select" && (
+                                <Square className="w-4 h-4 text-zinc-400 shrink-0" />
+                              )}
+                              {qType === "dropdown" && (
+                                <span className="text-xs font-mono text-zinc-400 w-4 text-center shrink-0">
+                                  {optIdx + 1}.
+                                </span>
+                              )}
+                              <input
+                                id={`opt-input-${q.id}-${optIdx}`}
+                                type="text"
+                                value={opt}
+                                onChange={(e) => handleUpdateOption(idx, optIdx, e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    handleAddOption(idx, true);
+                                  }
+                                }}
+                                placeholder={`Option ${optIdx + 1}`}
+                                className="flex-1 text-sm text-zinc-800 dark:text-zinc-100 bg-transparent border-b border-transparent hover:border-zinc-200 dark:hover:border-zinc-700 focus:border-[#5746e3] focus:outline-none py-1"
+                              />
+                              {(q.options || []).length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRemoveOption(idx, optIdx);
+                                  }}
+                                  className="p-1 rounded text-zinc-400 hover:text-rose-500"
+                                  title="Remove"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+
+                          {q.allowOther && qType !== "dropdown" && (
+                            <div className="flex items-center gap-2.5 text-sm text-zinc-400">
+                              {qType === "single-select" ? (
+                                <Circle className="w-4 h-4 shrink-0" />
+                              ) : (
+                                <Square className="w-4 h-4 shrink-0" />
+                              )}
+                              <span className="flex-1 border-b border-dashed border-zinc-300 dark:border-zinc-700 py-1">
+                                Other
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  updateQuestion(idx, { allowOther: false });
+                                }}
+                                className="p-1 rounded text-zinc-400 hover:text-rose-500"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+
+                          <div className="flex items-center gap-2 pt-1 pl-6 text-xs">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleAddOption(idx, true);
+                              }}
+                              className="font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                            >
+                              + Add option
+                            </button>
+                            {qType !== "dropdown" && !q.allowOther && (
+                              <>
+                                <span className="text-zinc-500">·</span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    updateQuestion(idx, { allowOther: true });
+                                  }}
+                                  className="font-medium text-[#5746e3] dark:text-[#8b7ff5] hover:underline cursor-pointer"
+                                >
+                                  Add "Other"
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {qType === "short_text" && (
+                        <div className="max-w-sm border-b border-dotted border-zinc-300 dark:border-zinc-700 py-1.5 text-sm text-zinc-400">
+                          Short answer text
+                        </div>
+                      )}
+                      {qType === "long_text" && (
+                        <div className="max-w-md border-b border-dotted border-zinc-300 dark:border-zinc-700 py-1.5 text-sm text-zinc-400">
+                          Long answer text
+                        </div>
+                      )}
+                      {qType === "phone" && (
+                        <div className="max-w-xs border-b border-dotted border-zinc-300 dark:border-zinc-700 py-1.5 text-sm font-mono text-zinc-400">
+                          10-digit mobile number
+                        </div>
+                      )}
+                      {qType === "email" && (
+                        <div className="max-w-xs border-b border-dotted border-zinc-300 dark:border-zinc-700 py-1.5 text-sm text-zinc-400">
+                          name@example.com
+                        </div>
+                      )}
+                      {qType === "number" && (
+                        <div className="max-w-[140px] border-b border-dotted border-zinc-300 dark:border-zinc-700 py-1.5 text-sm text-zinc-400">
+                          Number
+                        </div>
+                      )}
+                      {qType === "date" && (
+                        <div className="inline-flex items-center gap-2 border-b border-dotted border-zinc-300 dark:border-zinc-700 py-1.5 text-sm text-zinc-400">
+                          <span>DD / MM / YYYY</span>
+                          <Calendar className="w-4 h-4" />
+                        </div>
+                      )}
+                      {qType === "rating" && (
+                        <div className="flex items-center gap-2 py-1">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <Star key={n} className="w-5 h-5 text-zinc-400" />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Clean Action Footer (no internal key clutter!) */}
+                    <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleMoveQuestion(idx, idx - 1);
+                        }}
+                        disabled={idx === 0}
+                        className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30"
+                        title="Move up"
+                      >
+                        <ChevronUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleMoveQuestion(idx, idx + 1);
+                        }}
+                        disabled={idx === questions.length - 1}
+                        className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30"
+                        title="Move down"
+                      >
+                        <ChevronDown className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDuplicateQuestion(idx);
+                        }}
+                        className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                        title="Duplicate"
+                      >
+                        <Copy className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteQuestion(idx);
+                        }}
+                        className="p-1.5 rounded-md text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+
+                      <div className="w-px h-4 bg-zinc-200 dark:bg-zinc-700 mx-1.5" />
+
+                      <label
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300 cursor-pointer select-none"
+                      >
+                        <span>Required</span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={Boolean(q.required)}
+                          onClick={() => updateQuestion(idx, { required: !q.required })}
+                          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                            q.required ? "bg-[#5746e3]" : "bg-zinc-300 dark:bg-zinc-700"
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                              q.required ? "translate-x-4" : "translate-x-1"
+                            }`}
+                          />
+                        </button>
+                      </label>
+                    </div>
+                  </div>
+                ) : (
+                  /* Preview State (matches public form cleanly) */
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex-1 min-w-0 space-y-2.5">
                       <div>
-                        <h3 className="text-base font-semibold text-slate-900 dark:text-white leading-snug">
+                        <h3 className="text-sm sm:text-base font-semibold text-zinc-900 dark:text-white leading-snug">
                           {displayNum}. {q.title || q.label || "Untitled question"}
                           {q.required && <span className="text-red-500 ml-1">*</span>}
                         </h3>
                         {(q.description || q.subtitle) && (
-                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          <p className="text-xs text-zinc-500 mt-0.5">
                             {q.description || q.subtitle}
                           </p>
                         )}
                       </div>
 
-                      {qType === "short_text" && (
-                        <div className="w-full sm:w-2/3 border-b border-slate-300 dark:border-zinc-700 py-2 text-sm text-slate-400">
-                          {q.placeholder || "Your answer"}
-                        </div>
-                      )}
-
-                      {qType === "long_text" && (
-                        <div className="w-full border-b border-slate-300 dark:border-zinc-700 py-2 text-sm text-slate-400">
-                          {q.placeholder || "Your answer"}
-                        </div>
-                      )}
-
-                      {qType === "phone" && (
-                        <div className="w-full sm:w-1/2 border-b border-slate-300 dark:border-zinc-700 py-2 text-sm font-mono text-slate-400">
-                          {q.placeholder || "10-digit mobile number"}
-                        </div>
-                      )}
-
-                      {qType === "email" && (
-                        <div className="w-full sm:w-2/3 border-b border-slate-300 dark:border-zinc-700 py-2 text-sm text-slate-400">
-                          {q.placeholder || "name@example.com"}
-                        </div>
-                      )}
-
-                      {qType === "number" && (
-                        <div className="w-40 border-b border-slate-300 dark:border-zinc-700 py-2 text-sm text-slate-400">
-                          {q.placeholder || "Enter number"}
-                        </div>
-                      )}
-
-                      {qType === "date" && (
-                        <div className="inline-flex items-center gap-4 border-b border-slate-300 dark:border-zinc-700 py-2 text-sm text-slate-400">
-                          <span>DD / MM / YYYY</span>
-                          <Calendar className="w-4 h-4" />
-                        </div>
-                      )}
-
-                      {qType === "dropdown" && (
-                        <div className="w-full sm:w-64 px-3 py-2 rounded-lg border border-slate-200 dark:border-zinc-700 text-sm text-slate-500 flex items-center justify-between">
-                          <span>Choose ({q.options?.length || 0} options)</span>
-                          <ChevronDown className="w-4 h-4" />
-                        </div>
-                      )}
-
                       {qType === "single-select" && (
-                        <div className="space-y-2 pt-0.5">
+                        <div className="space-y-1.5">
                           {(q.options || []).map((opt, i) => (
                             <div
                               key={i}
-                              className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300"
+                              className="flex items-center gap-2.5 text-sm text-zinc-600 dark:text-zinc-300"
                             >
-                              <Circle className="w-4 h-4 text-slate-300 dark:text-zinc-600 shrink-0" />
+                              <Circle className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                               <span>{opt}</span>
                             </div>
                           ))}
                           {q.allowOther && (
-                            <div className="flex items-center gap-3 text-sm text-slate-400">
-                              <Circle className="w-4 h-4 text-slate-300 shrink-0" />
-                              <span>Other...</span>
+                            <div className="flex items-center gap-2.5 text-sm text-zinc-400">
+                              <Circle className="w-3.5 h-3.5 shrink-0" />
+                              <span>Other</span>
                             </div>
                           )}
                         </div>
                       )}
 
                       {qType === "multi-select" && (
-                        <div className="space-y-2 pt-0.5">
+                        <div className="space-y-1.5">
                           {(q.options || []).map((opt, i) => (
                             <div
                               key={i}
-                              className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-300"
+                              className="flex items-center gap-2.5 text-sm text-zinc-600 dark:text-zinc-300"
                             >
-                              <Square className="w-4 h-4 text-slate-300 dark:text-zinc-600 shrink-0" />
+                              <Square className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                               <span>{opt}</span>
                             </div>
                           ))}
-                          {q.allowOther && (
-                            <div className="flex items-center gap-3 text-sm text-slate-400">
-                              <Square className="w-4 h-4 text-slate-300 shrink-0" />
-                              <span>Other...</span>
-                            </div>
-                          )}
+                        </div>
+                      )}
+
+                      {qType === "dropdown" && (
+                        <div className="w-56 px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-400 flex items-center justify-between">
+                          <span>Select ({q.options?.length || 0})</span>
+                          <ChevronDown className="w-3.5 h-3.5" />
                         </div>
                       )}
 
                       {qType === "rating" && (
-                        <div className="flex items-center gap-2 pt-1">
+                        <div className="flex items-center gap-1.5">
                           {[1, 2, 3, 4, 5].map((star) => (
-                            <Star key={star} className="w-6 h-6 text-slate-300 dark:text-zinc-600" />
+                            <Star key={star} className="w-5 h-5 text-zinc-500" />
                           ))}
                         </div>
                       )}
+
+                      {(qType === "short_text" ||
+                        qType === "long_text" ||
+                        qType === "phone" ||
+                        qType === "email" ||
+                        qType === "number" ||
+                        qType === "date") && (
+                        <div className="w-full sm:w-2/3 border-b border-zinc-200 dark:border-zinc-700 pb-1.5 text-xs text-zinc-400">
+                          {qType === "phone"
+                            ? "10-digit mobile number"
+                            : qType === "email"
+                            ? "name@example.com"
+                            : qType === "date"
+                            ? "DD / MM / YYYY"
+                            : "Your answer"}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
+
+                    <GripVertical className="w-4 h-4 text-zinc-400 opacity-0 group-hover:opacity-60 shrink-0 cursor-grab mt-1" />
+                  </div>
+                )}
               </div>
             );
           })}
 
-          {/* Inline quick-add row at the bottom */}
+          {/* Single subtle inline add button */}
           {questions.length > 0 && (
-            <div className="flex items-center justify-center gap-3 pt-2">
+            <div className="flex items-center justify-center gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => handleAddQuestion(questions.length - 1)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-[#5746e3] text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:text-[#5746e3] shadow-xs transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-[#5746e3] hover:text-[#5746e3] transition cursor-pointer"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-3.5 h-3.5" />
                 <span>Add question</span>
               </button>
               <button
                 type="button"
-                onClick={handleAddSection}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-[#5746e3] text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:text-[#5746e3] shadow-xs transition cursor-pointer"
+                onClick={() => handleAddSection(questions.length - 1)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-[#5746e3] hover:text-[#5746e3] transition cursor-pointer"
               >
-                <Heading2 className="w-4 h-4" />
+                <Heading2 className="w-3.5 h-3.5" />
                 <span>Add section</span>
               </button>
             </div>
           )}
 
-          {/* Advanced Form Presentation Settings (Collapsible) */}
+          {/* Optional Form Style Settings */}
           {!isLegacySurvey && (
-            <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 shadow-sm overflow-hidden mt-4">
+            <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden mt-2">
               <button
                 type="button"
-                onClick={() => setShowAdvanced((v) => !v)}
-                className="w-full px-5 py-3.5 flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition cursor-pointer"
+                onClick={() => setShowStyleSettings((v) => !v)}
+                className="w-full px-4 py-3 flex items-center justify-between text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 cursor-pointer"
               >
                 <span className="flex items-center gap-2">
-                  <Settings2 className="w-4 h-4 text-[#5746e3]" />
-                  Display style &amp; presentation settings
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#5746e3]/10 text-[#5746e3] dark:text-[#8b7ff5]">
-                    {displayStyle === "BOARDING_PASS" ? "Boarding Pass" : "Standard"}
+                  <Settings2 className="w-3.5 h-3.5 text-[#5746e3]" />
+                  Form style
+                  <span className="text-zinc-400">
+                    · {displayStyle === "BOARDING_PASS" ? "Boarding Pass" : "Standard"}
                   </span>
                 </span>
                 <ChevronDown
-                  className={`w-4 h-4 text-slate-400 transition-transform ${
-                    showAdvanced ? "rotate-180" : ""
+                  className={`w-4 h-4 text-zinc-400 transition-transform ${
+                    showStyleSettings ? "rotate-180" : ""
                   }`}
                 />
               </button>
 
-              {showAdvanced && (
-                <div className="px-5 pb-5 pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label
-                        htmlFor="form-display-style"
-                        className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1"
-                      >
-                        Display style
-                      </label>
-                      <select
-                        id="form-display-style"
-                        value={displayStyle}
-                        onChange={(e) =>
-                          onDisplayStyleChange(
-                            e.target.value === "BOARDING_PASS" ? "BOARDING_PASS" : "STANDARD"
-                          )
-                        }
-                        className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-900 dark:text-zinc-100 font-semibold"
-                      >
-                        <option value="STANDARD">Standard (Google Form style)</option>
-                        <option value="BOARDING_PASS">Boarding Pass (Interactive ticket)</option>
-                      </select>
-                    </div>
+              {showStyleSettings && (
+                <div className="px-4 pb-4 pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-3">
+                  <div>
+                    <select
+                      id="form-display-style"
+                      value={displayStyle}
+                      onChange={(e) =>
+                        onDisplayStyleChange(
+                          e.target.value === "BOARDING_PASS" ? "BOARDING_PASS" : "STANDARD"
+                        )
+                      }
+                      className="w-full sm:w-64 px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
+                    >
+                      <option value="STANDARD">Standard</option>
+                      <option value="BOARDING_PASS">Boarding Pass</option>
+                    </select>
                   </div>
 
                   {displayStyle === "BOARDING_PASS" && (() => {
@@ -1126,12 +994,12 @@ export default function GoogleFormBuilder({
                     ];
 
                     return (
-                      <div className="p-4 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/60 space-y-3">
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900 dark:text-indigo-200">
-                          <Ticket className="w-4 h-4" />
-                          <span>Boarding Pass Field Mapping</span>
+                      <div className="p-3 rounded-lg bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-900/60 space-y-2.5">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-900 dark:text-indigo-200">
+                          <Ticket className="w-3.5 h-3.5" />
+                          <span>Boarding Pass mapping</span>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           {mappingFields.map((field) => {
                             const selectable = field.options.filter(
                               (q) => !field.excludeId || q.id !== field.excludeId
@@ -1140,7 +1008,7 @@ export default function GoogleFormBuilder({
                               <div key={field.key}>
                                 <label
                                   htmlFor={`bp-map-${field.key}`}
-                                  className="block text-[11px] font-bold text-slate-600 dark:text-zinc-300 mb-1"
+                                  className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-300 mb-1"
                                 >
                                   {field.label}
                                 </label>
@@ -1153,12 +1021,12 @@ export default function GoogleFormBuilder({
                                       [field.key]: e.target.value,
                                     })
                                   }
-                                  className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-slate-900 dark:text-zinc-100"
+                                  className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100"
                                 >
                                   <option value="">Not mapped</option>
                                   {selectable.map((q) => (
                                     <option key={q.id} value={q.id}>
-                                      {q.title || q.label || q.id} ({q.id})
+                                      {q.title || q.label || q.id}
                                     </option>
                                   ))}
                                 </select>
@@ -1175,79 +1043,25 @@ export default function GoogleFormBuilder({
           )}
         </div>
 
-        {/* =====================================================
-            FLOATING VERTICAL GOOGLE FORMS TOOLBAR (Desktop)
-        ===================================================== */}
-        <div className="hidden md:flex flex-col gap-1.5 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-1.5 shadow-md sticky top-20 shrink-0">
+        {/* Minimal Desktop Floating Toolbar (+ Question, Section only) */}
+        <div className="hidden md:flex flex-col gap-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-1 sticky top-20 shrink-0">
           <button
             type="button"
             onClick={() => handleAddQuestion()}
             title="Add question"
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 dark:text-zinc-300 hover:bg-[#5746e3]/10 hover:text-[#5746e3] transition cursor-pointer"
+            className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-500 dark:text-zinc-300 hover:bg-[#5746e3]/10 hover:text-[#5746e3] transition cursor-pointer"
           >
-            <Plus className="w-5 h-5" />
+            <Plus className="w-4 h-4" />
           </button>
           <button
             type="button"
-            onClick={handleAddSection}
+            onClick={() => handleAddSection()}
             title="Add section"
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 dark:text-zinc-300 hover:bg-[#5746e3]/10 hover:text-[#5746e3] transition cursor-pointer"
+            className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-500 dark:text-zinc-300 hover:bg-[#5746e3]/10 hover:text-[#5746e3] transition cursor-pointer"
           >
-            <Heading2 className="w-5 h-5" />
-          </button>
-          <div className="h-px bg-slate-100 dark:bg-zinc-800 my-0.5" />
-          <a
-            href={publicUrl}
-            target="_blank"
-            rel="noreferrer"
-            title="Preview live form"
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 dark:text-zinc-300 hover:bg-[#5746e3]/10 hover:text-[#5746e3] transition"
-          >
-            <Eye className="w-4 h-4" />
-          </a>
-          <button
-            type="button"
-            onClick={onSave}
-            disabled={isSaving}
-            title="Save form (Ctrl+S)"
-            className={`w-10 h-10 rounded-xl flex items-center justify-center transition cursor-pointer ${
-              hasUnsavedChanges
-                ? "bg-[#5746e3] text-white hover:bg-[#4636c7]"
-                : "text-slate-600 dark:text-zinc-300 hover:bg-[#5746e3]/10 hover:text-[#5746e3]"
-            }`}
-          >
-            <Save className="w-4 h-4" />
+            <Heading2 className="w-4 h-4" />
           </button>
         </div>
-      </div>
-
-      {/* Mobile Sticky Bottom Toolbar */}
-      <div className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-2xl p-1.5 shadow-xl">
-        <button
-          type="button"
-          onClick={() => handleAddQuestion()}
-          className="flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-[#5746e3]/10 hover:text-[#5746e3]"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Question</span>
-        </button>
-        <button
-          type="button"
-          onClick={handleAddSection}
-          className="flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-[#5746e3]/10 hover:text-[#5746e3]"
-        >
-          <Heading2 className="w-4 h-4" />
-          <span>Section</span>
-        </button>
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={isSaving}
-          className="flex items-center gap-1 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#5746e3] text-white"
-        >
-          <Save className="w-4 h-4" />
-          <span>{isSaving ? "..." : "Save"}</span>
-        </button>
       </div>
     </div>
   );

@@ -446,81 +446,63 @@ export default function SurveyDetailPage() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6 animate-fade-in">
-      {/* Top Breadcrumb & Actions Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200/80 dark:border-zinc-800/80 pb-6">
-        <div className="space-y-1">
+      {/* Top Header Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-200/80 dark:border-zinc-800/80">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={() => navigate("/forms")}
-            className="flex items-center gap-2 text-xs font-semibold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors mb-2 cursor-pointer"
+            className="p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+            title="Back to Forms"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to All Surveys</span>
+            <ArrowLeft className="w-4 h-4" />
           </button>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-zinc-100">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100 truncate">
               {survey.title}
             </h1>
-            {survey.isActive ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Live Active
-              </span>
-            ) : (
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
-                Inactive
-              </span>
-            )}
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                survey.isActive ? "bg-emerald-500" : "bg-zinc-400"
+              }`}
+              title={survey.isActive ? "Active" : "Closed"}
+            />
           </div>
-          <p className="text-xs text-zinc-500 font-mono">
-            slug: <span className="font-bold text-zinc-700 dark:text-zinc-300">{survey.slug}</span>
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex items-center gap-2 shrink-0">
           <Button
             variant="outline"
             size="sm"
             onClick={handleCopyLink}
             className="flex items-center gap-1.5 text-zinc-700 dark:text-zinc-300"
+            title={`Copy link (${survey.slug})`}
           >
             {hasCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{hasCopied ? "Link Copied!" : "Copy Link"}</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleExportCsv}
-            disabled={isExporting}
-            className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 border-emerald-300 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>{isExporting ? "Exporting..." : "Export CSV"}</span>
+            <span>{hasCopied ? "Copied" : "Copy Link"}</span>
           </Button>
 
           <a
             href={getSurveyPublicUrl(survey.slug)}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800 hover:bg-violet-100 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#5746e3]/10 text-[#5746e3] dark:text-[#a89eff] border border-[#5746e3]/25 hover:bg-[#5746e3]/15 transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5" />
-            <span>Open Public Form</span>
+            <span>Preview</span>
           </a>
         </div>
       </div>
 
       {/* Tabs Navigation */}
-      <div className="flex items-center gap-2 border-b border-zinc-200/80 dark:border-zinc-800">
+      <div className="flex items-center gap-1 border-b border-zinc-200/80 dark:border-zinc-800">
         <button
           onClick={() => setSearchParams({ tab: "schema" })}
-          className={`flex items-center gap-2 px-4 py-3 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
+          className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
             activeTab === "schema"
               ? "border-[#5746e3] text-[#5746e3] dark:text-[#8b7ff5]"
               : "border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
           }`}
         >
-          <Settings className="w-4 h-4" />
           <span>
             Questions ({editableQuestions.filter((q: any) => !isSectionType(q.type)).length})
           </span>
@@ -528,77 +510,71 @@ export default function SurveyDetailPage() {
 
         <button
           onClick={() => setSearchParams({ tab: "responses" })}
-          className={`flex items-center gap-2 px-4 py-3 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
+          className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
             activeTab === "responses"
               ? "border-[#5746e3] text-[#5746e3] dark:text-[#8b7ff5]"
               : "border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
           }`}
         >
-          <FileSpreadsheet className="w-4 h-4" />
           <span>Responses ({responses.length})</span>
         </button>
 
         <button
           onClick={() => setSearchParams({ tab: "analytics" })}
-          className={`flex items-center gap-2 px-4 py-3 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
+          className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
             activeTab === "analytics"
               ? "border-[#5746e3] text-[#5746e3] dark:text-[#8b7ff5]"
               : "border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
           }`}
         >
-          <BarChart3 className="w-4 h-4" />
-          <span>Analytics &amp; Breakdown</span>
+          <span>Analytics</span>
         </button>
       </div>
 
       {/* TAB 1: RESPONSES (CSV SHEET + SUMMARY + INDIVIDUAL) */}
       {activeTab === "responses" && (
-        <div className="animate-fade-in">
-          <FormResponsesSheet
-            formTitle={editableTitle || survey.title}
-            questions={editableQuestions.length > 0 ? editableQuestions : survey.schema?.questions || []}
-            responses={responses}
-            isLoading={isResponsesLoading}
-            isExporting={isExporting}
-            searchTerm={searchTerm}
-            onSearchTermChange={setSearchTerm}
-            streamFilter={streamFilter}
-            onStreamFilterChange={setStreamFilter}
-            yearFilter={yearFilter}
-            onYearFilterChange={setYearFilter}
-            isLegacySurvey={isLegacySurvey}
-            onRefresh={() => refetchResponses()}
-            onExportCsv={handleExportCsv}
-            onSelectResponse={(resp) => setSelectedResponse(resp)}
-          />
-        </div>
+        <FormResponsesSheet
+          formTitle={editableTitle || survey.title}
+          questions={editableQuestions.length > 0 ? editableQuestions : survey.schema?.questions || []}
+          responses={responses}
+          isLoading={isResponsesLoading}
+          isExporting={isExporting}
+          searchTerm={searchTerm}
+          onSearchTermChange={setSearchTerm}
+          streamFilter={streamFilter}
+          onStreamFilterChange={setStreamFilter}
+          yearFilter={yearFilter}
+          onYearFilterChange={setYearFilter}
+          isLegacySurvey={isLegacySurvey}
+          onRefresh={() => refetchResponses()}
+          onExportCsv={handleExportCsv}
+          onSelectResponse={(resp) => setSelectedResponse(resp)}
+        />
       )}
 
       {/* TAB 2: GOOGLE FORMS WYSIWYG QUESTION EDITOR */}
       {activeTab === "schema" && (
-        <div className="animate-fade-in">
-          <GoogleFormBuilder
-            title={editableTitle}
-            onTitleChange={setEditableTitle}
-            description={editableDescription}
-            onDescriptionChange={setEditableDescription}
-            isActive={editableIsActive}
-            onIsActiveChange={setEditableIsActive}
-            questions={editableQuestions}
-            onQuestionsChange={setEditableQuestions}
-            displayStyle={editableDisplayStyle}
-            onDisplayStyleChange={setEditableDisplayStyle}
-            passMapping={editablePassMapping}
-            onPassMappingChange={setEditablePassMapping}
-            isLegacySurvey={isLegacySurvey}
-            isSaving={isSaving}
-            hasUnsavedChanges={hasUnsavedChanges}
-            saveSuccessMsg={saveSuccessMsg}
-            saveErrorMsg={saveErrorMsg}
-            onSave={handleSaveSchema}
-            publicUrl={getSurveyPublicUrl(survey.slug)}
-          />
-        </div>
+        <GoogleFormBuilder
+          title={editableTitle}
+          onTitleChange={setEditableTitle}
+          description={editableDescription}
+          onDescriptionChange={setEditableDescription}
+          isActive={editableIsActive}
+          onIsActiveChange={setEditableIsActive}
+          questions={editableQuestions}
+          onQuestionsChange={setEditableQuestions}
+          displayStyle={editableDisplayStyle}
+          onDisplayStyleChange={setEditableDisplayStyle}
+          passMapping={editablePassMapping}
+          onPassMappingChange={setEditablePassMapping}
+          isLegacySurvey={isLegacySurvey}
+          isSaving={isSaving}
+          hasUnsavedChanges={hasUnsavedChanges}
+          saveSuccessMsg={saveSuccessMsg}
+          saveErrorMsg={saveErrorMsg}
+          onSave={handleSaveSchema}
+          publicUrl={getSurveyPublicUrl(survey.slug)}
+        />
       )}
 
       {/* TAB 3: ANALYTICS & BREAKDOWN */}
