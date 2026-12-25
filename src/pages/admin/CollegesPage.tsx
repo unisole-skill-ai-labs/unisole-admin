@@ -30,7 +30,15 @@ export default function CollegesPage() {
   const baseUrl = useSelector((s: any) => s.settings.baseUrl);
   const navigate = useNavigate();
 
-  const { data: colleges = [], isLoading, refetch } = useGetCollegesQuery(baseUrl);
+  const { data: rawColleges = [], isLoading, refetch } = useGetCollegesQuery(baseUrl);
+  // Hide soft-disabled legacy duplicate colleges (is_active = false)
+  const colleges = useMemo(
+    () =>
+      (Array.isArray(rawColleges) ? rawColleges : []).filter(
+        (c: any) => c?.isActive !== false && c?.is_active !== false
+      ),
+    [rawColleges]
+  );
   const [createCollege, { isLoading: isCreating }] = useCreateCollegeMutation();
   const [updateCollege, { isLoading: isUpdating }] = useUpdateCollegeMutation();
   const [deleteCollege, { isLoading: isDeleting }] = useDeleteCollegeMutation();
