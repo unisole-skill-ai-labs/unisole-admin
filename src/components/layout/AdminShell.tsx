@@ -5,6 +5,7 @@ import { logout } from "../../store/auth-slice";
 import { useTheme } from "../../context/ThemeContext";
 import { useGetLeaderRadarQuery } from "../../store";
 import { hasPermission } from "../../utils/permissions";
+import AdminCommandPalette from "../ui/AdminCommandPalette";
 import {
   LayoutDashboard,
   Compass,
@@ -13,28 +14,31 @@ import {
   Users,
   CreditCard,
   LogOut,
-  Shield,
   Sun,
   Moon,
   Menu,
   X,
   ChevronDown,
   Sparkles,
-  CheckSquare,
   UsersRound,
-  FileCheck2,
   CalendarCheck,
   Folder,
-  AlertCircle,
-  Clock,
-  TrendingUp,
   Award,
   PhoneCall,
-  Briefcase,
   ListTodo,
   ClipboardList,
+  Search,
 } from "lucide-react";
 import { formatPhone } from "../../utils/formatters";
+
+type NavItem = {
+  label: string;
+  to: string;
+  icon: React.ComponentType<{ className?: string }>;
+  end?: boolean;
+  match?: (pathname: string) => boolean;
+  badge?: string;
+};
 
 export default function AdminShell() {
   const user = useSelector((s: any) => s.auth.user);
@@ -45,10 +49,11 @@ export default function AdminShell() {
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
   const profileDropdownRef = useRef<HTMLDivElement>(null);
 
   const { data: radarRes } = useGetLeaderRadarQuery(baseUrl, {
-    pollingInterval: 30000,
+    pollingInterval: 60000,
   });
   const radar = radarRes?.data || null;
 
@@ -57,7 +62,6 @@ export default function AdminShell() {
   const isMember = user?.role === "MEMBER";
   const isSales = user?.role === "SALES" || (user?.designation || "").toUpperCase().includes("SALES");
 
-  // Permission Checks (Sales role is strictly restricted to Leads Management only)
   const canViewMyWork = !isSales && (hasPermission(user, "my_work:view") || true);
   const canViewWorkSole = !isSales && (hasPermission(user, "worksole:manage") || isSuperAdmin);
   const canViewTeam = !isSales && (hasPermission(user, "team:view") || hasPermission(user, "team:manage") || isSuperAdmin);
@@ -71,19 +75,14 @@ export default function AdminShell() {
   const canViewSurveys = !isSales && (hasPermission(user, "surveys:view") || isSuperAdmin || isAdmin);
   const canViewPayments = !isSales && hasPermission(user, "payments:view");
 
-  // Close mobile sidebar on route change
   useEffect(() => {
     setMobileSidebarOpen(false);
     setProfileOpen(false);
   }, [location.pathname]);
 
-  // Click outside to close profile dropdown
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (
-        profileDropdownRef.current &&
-        !profileDropdownRef.current.contains(event.target as Node)
-      ) {
+      if (profileDropdownRef.current && !profileDropdownRef.current.contains(event.target as Node)) {
         setProfileOpen(false);
       }
     };
@@ -91,456 +90,253 @@ export default function AdminShell() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground antialiased transition-colors duration-200">
-      {/* Topbar Header */}
-      <header className="sticky top-0 z-40 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-xl border-b border-zinc-200/80 dark:border-zinc-800/80 h-16 px-4 sm:px-6 flex items-center justify-between shadow-xs">
-        {/* Left: Mobile Toggle & Brand */}
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => setMobileSidebarOpen((prev) => !prev)}
-            className="lg:hidden p-2 rounded-xl text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
-          >
-            {mobileSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+  const sections: { title: string; dot?: boolean; items: NavItem[] }[] = [
+    {
+      title: "Workspace",
+      dot: Boolean(radar?.blockedCount),
+      items: [
+        ...(canViewMyWork ? [{ label: "My Work", to: "/my-work", icon: ListTodo }] : []),
+        ...(canViewMyWork ? [{ label: "Calendar", to: "/calendar", icon: CalendarCheck }] : []),
+        ...(canViewWorkSole
+          ? [{ label: "WorkSole Projects", to: "/worksole", icon: Folder, match: (p: string) => p.startsWith("/worksole") }]
+          : []),
+        ...(canViewTeam ? [{ label: "Team & Roles", to: "/team", icon: UsersRound }] : []),
+      ],
+    },
+    {
+      title: "Growth & Campus",
+      items: [
+        ...(canViewLeads
+          ? [{ label: "Leads (CRM)", to: "/leads", icon: PhoneCall, match: (p: string) => p.startsWith("/leads") }]
+          : []),
+        ...(canViewColleges
+          ? [{ label: "Colleges", to: "/colleges", icon: GraduationCap, match: (p: string) => p.startsWith("/colleges") }]
+          : []),
+        ...(canViewStudents ? [{ label: "Students", to: "/students", icon: Users }] : []),
+        ...(canViewStudents ? [{ label: "Certificates", to: "/certificates", icon: Award }] : []),
+        ...(canViewPresentations
+          ? [{ label: "Roadshow Decks", to: "/presentations", icon: Sparkles, match: (p: string) => p.startsWith("/presentations") }]
+          : []),
+      ],
+    },
+    {
+      title: "Academics",
+      items: [
+        ...(canViewDashboard ? [{ label: "Overview", to: "/dashboard", icon: LayoutDashboard, end: true }] : []),
+        ...(canViewPathways ? [{ label: "Pathways", to: "/pathways", icon: Compass }] : []),
+        ...(canViewPathways ? [{ label: "Internships", to: "/internship-courses", icon: BookOpen }] : []),
+        ...(canViewCurriculum ? [{ label: "Curriculum", to: "/curriculum", icon: BookOpen }] : []),
+      ],
+    },
+    {
+      title: "Operations",
+      items: [
+        ...(canViewSurveys
+          ? [{
+              label: "Forms",
+              to: "/forms",
+              icon: ClipboardList,
+              match: (p: string) => p.startsWith("/forms") || p.startsWith("/surveys"),
+            }]
+          : []),
+        ...(canViewPayments ? [{ label: "Payments", to: "/payments", icon: CreditCard }] : []),
+      ],
+    },
+  ].filter((sec) => sec.items.length > 0);
 
-          <div className="flex items-center gap-3">
+  return (
+    <div className="min-h-screen flex bg-[#FAFAFA] dark:bg-[#09090B] text-zinc-950 dark:text-zinc-50 antialiased">
+      <AdminCommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
+
+      {/* Mobile Backdrop */}
+      {mobileSidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[2px] lg:hidden"
+          onClick={() => setMobileSidebarOpen(false)}
+        />
+      )}
+
+      {/* Left Carbon Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-60 flex flex-col bg-white dark:bg-[#0D0D0F] border-r border-zinc-200 dark:border-zinc-800/90 lg:sticky lg:top-0 lg:h-screen transition-transform duration-200 select-none ${
+          mobileSidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"
+        }`}
+      >
+        {/* Brand */}
+        <div className="h-14 px-4 border-b border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="https://res.cloudinary.com/hehmsemf/image/upload/f_auto,q_auto,w_64/v1785299421/Unisole_logo_new_mhqbma.png"
-              alt="Unisole Logo"
-              className="w-8 h-8 rounded-lg object-contain shadow-xs"
+              alt="Unisole"
+              className="w-7 h-7 rounded-md object-contain ring-1 ring-zinc-200 dark:ring-zinc-800 shrink-0"
             />
-            <div className="flex flex-col">
-              <span className="font-extrabold text-base text-zinc-900 dark:text-zinc-100 tracking-tight leading-none">
-                Unisole <span className="text-indigo-600 dark:text-indigo-400">Admin</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-display font-bold text-sm tracking-tight text-zinc-950 dark:text-zinc-50 truncate">
+                Unisole
               </span>
-              <span className="text-[9px] font-semibold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider mt-0.5 hidden sm:block">
-                Operations Console
+              <span className="rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-900 px-1.5 py-0.5 text-[9px] font-mono font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                Ops
               </span>
             </div>
           </div>
+          <button
+            onClick={() => setMobileSidebarOpen(false)}
+            className="lg:hidden p-1.5 rounded-md text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
-        {/* Right: Theme Toggle, Admin User Profile */}
-        <div className="flex items-center gap-2.5">
-          {/* Theme Switcher */}
+        {/* Command Jump Trigger */}
+        <div className="px-3 pt-3 shrink-0">
           <button
-            onClick={toggleTheme}
-            aria-label="Toggle Theme"
-            className="p-2 rounded-xl text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors"
+            type="button"
+            onClick={() => setCmdOpen(true)}
+            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/70 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 text-xs text-zinc-500 transition-colors cursor-pointer"
           >
-            {theme === "dark" ? (
-              <Sun className="w-4 h-4 text-amber-400" />
-            ) : (
-              <Moon className="w-4 h-4 text-zinc-600" />
-            )}
+            <span className="flex items-center gap-2 truncate">
+              <Search className="w-3.5 h-3.5 shrink-0" />
+              <span>Jump to...</span>
+            </span>
+            <kbd className="rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-1.5 py-0.5 text-[10px] font-mono text-zinc-400">
+              ⌘K
+            </kbd>
           </button>
+        </div>
 
-          {/* Admin User Tag & Menu */}
-          <div className="relative" ref={profileDropdownRef}>
+        {/* Nav Sections */}
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+          {sections.map((section) => (
+            <div key={section.title} className="space-y-0.5">
+              <div className="px-2.5 pb-1.5 flex items-center justify-between">
+                <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+                  {section.title}
+                </span>
+                {section.dot && <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />}
+              </div>
+
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                const customActive = item.match ? item.match(location.pathname) : false;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    className={({ isActive }) => {
+                      const active = isActive || customActive;
+                      return `relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] transition-colors duration-100 ${
+                        active
+                          ? "bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950 font-semibold"
+                          : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-100/80 dark:hover:bg-zinc-800/50 font-medium"
+                      }`;
+                    }}
+                  >
+                    <Icon className="w-4 h-4 stroke-[1.8] shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+
+        {/* Bottom Profile Summary */}
+        <div className="p-3 border-t border-zinc-200/80 dark:border-zinc-800/80 shrink-0">
+          <button
+            onClick={() => dispatch(logout())}
+            className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+              <span>Sign out</span>
+            </span>
+            <span className="text-[10px] font-mono text-zinc-400 truncate max-w-[90px]">
+              {user?.username || ""}
+            </span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+        {/* Sticky Frosted Carbon Topbar */}
+        <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-[#FAFAFA]/85 dark:bg-[#09090B]/85 backdrop-blur-xl">
+          <div className="flex items-center gap-3 min-w-0">
             <button
-              onClick={() => setProfileOpen((prev) => !prev)}
-              className="flex items-center gap-2 p-1.5 pr-2.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors border border-zinc-200/80 dark:border-zinc-800"
+              onClick={() => setMobileSidebarOpen((prev) => !prev)}
+              className="lg:hidden p-1.5 -ml-1.5 rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              aria-label="Toggle navigation"
             >
-              <div
-                className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shadow-xs ${
-                  isSuperAdmin
-                    ? "bg-gradient-to-tr from-amber-500 to-orange-600"
-                    : isMember
-                    ? "bg-gradient-to-tr from-emerald-600 to-teal-600"
-                    : "bg-gradient-to-tr from-indigo-600 to-violet-600"
-                }`}
-              >
-                {(user?.name || user?.phone || "A").charAt(0).toUpperCase()}
-              </div>
-              <div className="hidden sm:flex flex-col text-left">
-                <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200 max-w-[120px] truncate leading-tight">
-                  {user?.name || "Team Member"}
-                </span>
-                <span
-                  className={`text-[9px] font-mono font-bold ${
-                    isSuperAdmin
-                      ? "text-amber-500"
-                      : isMember
-                      ? "text-emerald-500"
-                      : "text-indigo-500"
-                  }`}
-                >
-                  {user?.designation || user?.role || "MEMBER"}
-                </span>
-              </div>
-              <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+              <Menu className="w-5 h-5" />
+            </button>
+            <span className="text-xs font-mono text-zinc-500 truncate">
+              Unisole / Operations Console
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] px-3 py-1.5 text-xs text-zinc-500 hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Search</span>
+              <kbd className="rounded bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 text-[10px] font-mono">
+                ⌘K
+              </kbd>
             </button>
 
-            {profileOpen && (
-              <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-zinc-900 rounded-2xl shadow-xl border border-zinc-200/80 dark:border-zinc-800 p-1.5 animate-fade-in z-50">
-                <div className="px-3 py-2.5 border-b border-zinc-100 dark:border-zinc-800">
-                  <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                    {user?.name || "Internal Staff"}
-                  </p>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                    {user?.phone ? formatPhone(user.phone) : "Platform Account"}
-                  </p>
-                  <span
-                    className={`inline-block mt-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                      isSuperAdmin
-                        ? "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400"
-                        : isMember
-                        ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400"
-                        : "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-400"
-                    }`}
-                  >
-                    {isSuperAdmin
-                      ? "SUPER ADMIN"
-                      : user?.designation
-                      ? user.designation.toUpperCase()
-                      : isMember
-                      ? "TEAM MEMBER"
-                      : "TEAM LEAD"}
-                  </span>
-                </div>
+            <button
+              onClick={toggleTheme}
+              aria-label="Toggle Theme"
+              className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] text-zinc-500 hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors cursor-pointer"
+            >
+              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
 
-                <div className="pt-1 border-t border-zinc-100 dark:border-zinc-800">
+            <div className="relative" ref={profileDropdownRef}>
+              <button
+                onClick={() => setProfileOpen((prev) => !prev)}
+                className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors cursor-pointer"
+              >
+                <div className="w-6 h-6 rounded-md bg-zinc-950 dark:bg-zinc-100 text-white dark:text-zinc-950 text-[11px] font-bold flex items-center justify-center">
+                  {(user?.name || user?.phone || "A").charAt(0).toUpperCase()}
+                </div>
+                <span className="hidden sm:inline text-xs font-medium text-zinc-900 dark:text-zinc-100 max-w-[100px] truncate">
+                  {user?.name || "Admin"}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+              </button>
+
+              {profileOpen && (
+                <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-[#111113] rounded-xl shadow-2xl border border-zinc-200 dark:border-zinc-800 p-1.5 z-50">
+                  <div className="px-3 py-2 border-b border-zinc-100 dark:border-zinc-800">
+                    <p className="text-xs font-semibold text-zinc-950 dark:text-zinc-50 truncate">
+                      {user?.name || "Internal Staff"}
+                    </p>
+                    <p className="text-[11px] text-zinc-500 font-mono truncate">
+                      {user?.phone ? formatPhone(user.phone) : user?.username || "Staff"}
+                    </p>
+                    <span className="inline-block mt-1.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+                      {isSuperAdmin ? "SUPER ADMIN" : user?.designation || (isMember ? "MEMBER" : "ADMIN")}
+                    </span>
+                  </div>
                   <button
                     onClick={() => dispatch(logout())}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors text-left cursor-pointer"
+                    className="w-full mt-1 flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
                   >
-                    <LogOut className="w-4 h-4" />
-                    <span>Logout</span>
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign out</span>
                   </button>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main Body with Sidebar and Outlet */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Left Sidebar */}
-        <aside
-          className={`fixed inset-y-16 left-0 z-30 w-64 bg-white dark:bg-zinc-950 border-r border-zinc-200/80 dark:border-zinc-800/80 p-4 space-y-6 overflow-y-auto lg:static lg:block transition-transform duration-300 ${
-            mobileSidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"
-          }`}
-        >
-          {/* 1. Core Workspace Hub */}
-          {(canViewMyWork || canViewWorkSole || canViewTeam) && (
-            <div className="space-y-1">
-              <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 font-mono mb-2 flex items-center justify-between">
-                <span>Personal Workspace</span>
-                {radar?.blockedCount ? (
-                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-                ) : null}
-              </div>
-
-              {/* My Assigned Work (Top Priority for all staff) */}
-              {canViewMyWork && (
-                <NavLink
-                  to="/my-work"
-                  className={({ isActive }) =>
-                    `flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                      isActive || location.pathname === "/my-work"
-                        ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs font-black"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                    }`
-                  }
-                >
-                  <div className="flex items-center gap-3">
-                    <ListTodo className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                    <span>My Assigned Work</span>
-                  </div>
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-                    ACTIVE
-                  </span>
-                </NavLink>
-              )}
-
-              {/* Calendar & Timeline */}
-              {canViewMyWork && (
-                <NavLink
-                  to="/calendar"
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                      isActive
-                        ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs font-black"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                    }`
-                  }
-                >
-                  <CalendarCheck className="w-4 h-4 text-purple-500" />
-                  <span>Calendar</span>
-                </NavLink>
-              )}
-
-              {/* WorkSole Project Suite */}
-              {canViewWorkSole && (
-                <NavLink
-                  to="/worksole"
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                      isActive || location.pathname.startsWith("/worksole")
-                        ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs font-black"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                    }`
-                  }
-                >
-                  <Folder className="w-4 h-4 text-indigo-500" />
-                  <span>WorkSole Projects</span>
-                </NavLink>
-              )}
-
-              {/* Team Directory */}
-              {canViewTeam && (
-                <NavLink
-                  to="/team"
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                      isActive
-                        ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs font-black"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                    }`
-                  }
-                >
-                  <UsersRound className="w-4 h-4 text-teal-500" />
-                  <span>Team & Roles</span>
-                </NavLink>
-              )}
-            </div>
-          )}
-
-          {/* 2. Admissions & CRM */}
-          {canViewLeads && (
-            <div className="space-y-1">
-              <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 font-mono mb-2">
-                Admissions & Growth
-              </div>
-
-              <NavLink
-                to="/leads"
-                className={({ isActive }) =>
-                  `flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                    isActive || location.pathname.startsWith("/leads")
-                      ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs font-black"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                  }`
-                }
-              >
-                <div className="flex items-center gap-3">
-                  <PhoneCall className="w-4 h-4 text-emerald-500" />
-                  <span>Lead Management</span>
-                </div>
-                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                  CRM
-                </span>
-              </NavLink>
-            </div>
-          )}
-
-          {/* 3. Platform & Curriculum Operations */}
-          {(canViewDashboard || canViewPathways || canViewCurriculum) && (
-            <div className="space-y-1">
-              <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 font-mono mb-2">
-                Platform & Content
-              </div>
-
-              {canViewDashboard && (
-                <NavLink
-                  to="/dashboard"
-                  end
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                      isActive
-                        ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                    }`
-                  }
-                >
-                  <LayoutDashboard className="w-4 h-4" />
-                  <span>Dashboard Overview</span>
-                </NavLink>
-              )}
-
-              {canViewPathways && (
-                <NavLink
-                  to="/pathways"
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                      isActive
-                        ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                    }`
-                  }
-                >
-                  <Compass className="w-4 h-4" />
-                  <span>Pathways Manager</span>
-                </NavLink>
-              )}
-
-              {canViewPathways && (
-                <NavLink
-                  to="/internship-courses"
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                      isActive
-                        ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                    }`
-                  }
-                >
-                  <BookOpen className="w-4 h-4" />
-                  <span>Internship Courses</span>
-                </NavLink>
-              )}
-
-              {canViewCurriculum && (
-                <NavLink
-                  to="/curriculum"
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                      isActive
-                        ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                    }`
-                  }
-                >
-                  <BookOpen className="w-4 h-4" />
-                  <span>Curriculum & Content</span>
-                </NavLink>
-              )}
-            </div>
-          )}
-
-          {/* 4. Campus Ecosystem & Roadshows */}
-          {(canViewColleges || canViewPresentations || canViewStudents) && (
-            <div className="space-y-1">
-              <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 font-mono mb-2">
-                Campus Ecosystem
-              </div>
-
-              {canViewColleges && (
-                <NavLink
-                  to="/colleges"
-                  className={({ isActive }) =>
-                    `flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                      isActive || location.pathname.startsWith("/colleges")
-                        ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                    }`
-                  }
-                >
-                  <div className="flex items-center gap-3">
-                    <GraduationCap className="w-4 h-4 text-indigo-500" />
-                    <span>Colleges & Campuses</span>
-                  </div>
-                  <span className="text-[10px] font-mono text-zinc-400 font-semibold">
-                    HUB
-                  </span>
-                </NavLink>
-              )}
-
-              {canViewPresentations && (
-                <NavLink
-                  to="/presentations"
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                      isActive || location.pathname.startsWith("/presentations/analytics")
-                        ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                    }`
-                  }
-                >
-                  <Sparkles className="w-4 h-4 text-amber-500" />
-                  <span>Roadshow Decks</span>
-                </NavLink>
-              )}
-
-              {canViewStudents && (
-                <>
-                  <NavLink
-                    to="/students"
-                    className={({ isActive }) =>
-                      `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                        isActive
-                          ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs"
-                          : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                      }`
-                    }
-                  >
-                    <Users className="w-4 h-4" />
-                    <span>Students & Enrollments</span>
-                  </NavLink>
-                  <NavLink
-                    to="/certificates"
-                    className={({ isActive }) =>
-                      `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                        isActive
-                          ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs"
-                          : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                      }`
-                    }
-                  >
-                    <Award className="w-4 h-4 text-emerald-500" />
-                    <span>Certificates</span>
-                  </NavLink>
-                </>
-              )}
-            </div>
-          )}
-
-          {/* 5. Surveys & Feedback Intake */}
-          {canViewSurveys && (
-            <div className="space-y-1">
-              <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 font-mono mb-2">
-                Forms & Intake
-              </div>
-
-              <NavLink
-                to="/forms"
-                className={({ isActive }) =>
-                  `flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                    isActive || location.pathname.startsWith("/forms") || location.pathname.startsWith("/surveys")
-                      ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs font-black"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                  }`
-                }
-              >
-                <div className="flex items-center gap-3">
-                  <ClipboardList className="w-4 h-4 text-violet-500" />
-                  <span>Forms</span>
-                </div>
-                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-violet-500/10 text-violet-600 dark:text-violet-400 border border-violet-500/20">
-                  NEW
-                </span>
-              </NavLink>
-            </div>
-          )}
-
-          {/* 5. Finance & Billing (Super Admin Only / Restricted) */}
-          {canViewPayments && (
-            <div className="space-y-1">
-              <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 font-mono mb-2">
-                Finance & Ledger
-              </div>
-
-              <NavLink
-                to="/payments"
-                className={({ isActive }) =>
-                  `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                    isActive
-                      ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 shadow-xs"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                  }`
-                }
-              >
-                <CreditCard className="w-4 h-4" />
-                <span>Billing & Payments</span>
-              </NavLink>
-            </div>
-          )}
-        </aside>
-
-        {/* Main Content Workspace */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-zinc-50/50 dark:bg-zinc-950/50">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8">
           <div className="max-w-7xl mx-auto">
             <Outlet />
           </div>
@@ -549,4 +345,3 @@ export default function AdminShell() {
     </div>
   );
 }
-

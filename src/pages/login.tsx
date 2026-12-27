@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
 import { setCredentials } from "../store/auth-slice";
 import { useTheme } from "../context/ThemeContext";
 import {
-  ShieldCheck,
   ArrowRight,
   AlertCircle,
   Sun,
@@ -13,8 +13,9 @@ import {
   Lock,
   Eye,
   EyeOff,
+  Loader2,
+  Terminal,
 } from "lucide-react";
-import Button from "../components/ui/Button";
 
 export default function LoginPage() {
   const baseUrl = useSelector((s: any) => s.settings.baseUrl);
@@ -78,101 +79,205 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 sm:p-6 bg-gradient-to-br from-zinc-50 via-zinc-100 to-indigo-50/30 dark:from-zinc-950 dark:via-black dark:to-zinc-950 relative overflow-hidden">
-      {/* Theme Toggle in Corner */}
-      <button
-        onClick={toggleTheme}
-        className="absolute top-5 right-5 p-2 rounded-xl text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md border border-zinc-200/80 dark:border-zinc-800 shadow-sm transition-all cursor-pointer"
-        title="Toggle Dark/Light Mode"
-      >
-        {theme === "dark" ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-zinc-600" />}
-      </button>
+    <div className="min-h-screen w-full flex bg-white dark:bg-[#09090B] text-zinc-950 dark:text-zinc-50">
+      {/* Left: Pure Monochrome Carbon Architectural Panel */}
+      <div className="relative hidden lg:flex lg:w-[54%] flex-col justify-between overflow-hidden bg-[#09090B] text-white p-12 xl:p-16 border-r border-zinc-800/80 select-none">
+        {/* Crisp Architectural Line Grid */}
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.08]"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, rgba(255,255,255,0.5) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.5) 1px, transparent 1px)",
+            backgroundSize: "56px 56px",
+          }}
+        />
+        {/* Subtle Radial Spotlight */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "radial-gradient(600px circle at 25% 30%, rgba(255,255,255,0.08), transparent 65%)",
+          }}
+        />
 
-      {/* Decorative Blur Spheres */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-indigo-500/10 dark:bg-indigo-500/5 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-purple-500/10 dark:bg-purple-500/5 rounded-full blur-3xl pointer-events-none" />
-
-      {/* Login Card */}
-      <div className="w-full max-w-md p-6 sm:p-8 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-2xl border border-zinc-200/80 dark:border-zinc-800/80 rounded-3xl shadow-2xl relative z-10 animate-fade-in">
-        <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 mb-3 shadow-inner">
-            <ShieldCheck className="w-7 h-7" />
+        {/* Top Brand Row */}
+        <div className="relative z-10 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <img
+              src="https://res.cloudinary.com/hehmsemf/image/upload/f_auto,q_auto,w_64/v1785299421/Unisole_logo_new_mhqbma.png"
+              alt="Unisole"
+              className="w-8 h-8 rounded-lg object-contain ring-1 ring-white/20"
+            />
+            <div className="flex items-center gap-2">
+              <span className="font-display font-bold text-base tracking-tight">Unisole</span>
+              <span className="rounded border border-white/20 bg-white/5 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-zinc-300">
+                Ops
+              </span>
+            </div>
           </div>
-          <h1 className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight">
-            Unisole Admin Console
-          </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-            Operations, Team Management & Platform Console
-          </p>
+
+          <span className="inline-flex items-center gap-2 text-[11px] font-mono text-zinc-400">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            Internal Console
+          </span>
         </div>
 
-        {/* Error Message */}
-        {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
+        {/* Center Editorial Headline */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] as const }}
+          className="relative z-10 my-auto max-w-lg space-y-6"
+        >
+          <div className="inline-flex items-center gap-2 text-xs font-mono text-zinc-400 uppercase tracking-widest">
+            <Terminal className="w-3.5 h-3.5" />
+            <span>Platform Operations</span>
           </div>
-        )}
+          <h1 className="font-display text-4xl xl:text-[50px] font-bold tracking-[-0.035em] leading-[1.04] text-white">
+            Every college, cohort &amp; rupee in one view.
+          </h1>
+          <p className="text-sm text-zinc-400 leading-relaxed max-w-md">
+            Internal control plane for admissions CRM, partner campuses, curriculum delivery, certificates, and revenue ledger.
+          </p>
 
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-              Username
-            </label>
-            <div className="relative">
-              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400">
-                <User className="w-4 h-4" />
+          {/* Minimal Carbon Metric Strip */}
+          <div className="grid grid-cols-3 gap-4 pt-6 border-t border-white/10">
+            {[
+              { label: "Workspaces", value: "22 Tools" },
+              { label: "Navigation", value: "⌘K Fast" },
+              { label: "Access", value: "RBAC" },
+            ].map((m) => (
+              <div key={m.label}>
+                <div className="font-display text-xl font-bold text-white tracking-tight">
+                  {m.value}
+                </div>
+                <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-500 mt-0.5">
+                  {m.label}
+                </div>
               </div>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Enter username"
-                required
-                autoFocus
-                className="w-full pl-10 pr-4 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden focus:bg-white dark:focus:bg-zinc-900 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium"
-              />
-            </div>
+            ))}
+          </div>
+        </motion.div>
+
+        {/* Bottom Footnote */}
+        <div className="relative z-10 flex items-center justify-between text-[11px] font-mono text-zinc-500 border-t border-white/10 pt-5">
+          <span>Unisole Skill AI Labs Pvt. Ltd.</span>
+          <span>Authorized Personnel Only</span>
+        </div>
+      </div>
+
+      {/* Right: Ultra-Clean Auth Form */}
+      <div className="relative flex-1 flex flex-col justify-between p-6 sm:p-10 lg:p-14">
+        <div className="flex items-center justify-between">
+          <div className="flex lg:hidden items-center gap-2.5">
+            <img
+              src="https://res.cloudinary.com/hehmsemf/image/upload/f_auto,q_auto,w_64/v1785299421/Unisole_logo_new_mhqbma.png"
+              alt="Unisole"
+              className="w-7 h-7 rounded-lg object-contain ring-1 ring-zinc-200 dark:ring-zinc-800"
+            />
+            <span className="font-display font-bold text-sm tracking-tight">Unisole Ops</span>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-              Password
-            </label>
-            <div className="relative">
-              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400">
-                <Lock className="w-4 h-4" />
-              </div>
-              <input
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password"
-                required
-                className="w-full pl-10 pr-10 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-hidden focus:bg-white dark:focus:bg-zinc-900 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-0.5 cursor-pointer"
-                title={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            className="w-full shadow-lg shadow-indigo-500/20 cursor-pointer font-bold mt-2"
-            loading={loading}
-            icon={ArrowRight}
+          <button
+            onClick={toggleTheme}
+            className="ml-auto p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors cursor-pointer"
+            title="Toggle Dark/Light Mode"
+            aria-label="Toggle theme"
           >
-            Sign In to Admin Console
-          </Button>
-        </form>
+            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        </div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] as const }}
+          className="my-auto w-full max-w-[360px] mx-auto space-y-6"
+        >
+          <div className="space-y-1.5">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.025em] text-zinc-950 dark:text-zinc-50">
+              Sign in
+            </h2>
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              Enter your staff credentials to access the Operations Console.
+            </p>
+          </div>
+
+          {error && (
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-300 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Username
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Enter username"
+                  required
+                  autoFocus
+                  className="w-full pl-10 pr-3.5 py-2.5 bg-white dark:bg-[#111113] border border-zinc-200 dark:border-zinc-800 rounded-lg text-sm text-zinc-950 dark:text-zinc-50 placeholder:text-zinc-400 transition-colors"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password"
+                  required
+                  className="w-full pl-10 pr-10 py-2.5 bg-white dark:bg-[#111113] border border-zinc-200 dark:border-zinc-800 rounded-lg text-sm text-zinc-950 dark:text-zinc-50 placeholder:text-zinc-400 transition-colors"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 p-0.5 cursor-pointer"
+                  title={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full mt-2 inline-flex items-center justify-center gap-2 rounded-lg bg-zinc-950 hover:bg-zinc-800 dark:bg-zinc-50 dark:hover:bg-zinc-200 text-white dark:text-zinc-950 py-2.5 px-4 text-sm font-semibold disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Signing in...</span>
+                </>
+              ) : (
+                <>
+                  <span>Continue to Console</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          </form>
+        </motion.div>
+
+        <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 border-t border-zinc-200/70 dark:border-zinc-800/70 pt-4">
+          <span>Carbon v2</span>
+          <span>Secure Staff Auth</span>
+        </div>
       </div>
     </div>
   );

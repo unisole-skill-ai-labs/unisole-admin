@@ -13,8 +13,8 @@
     --popover: 0 0% 100%;
     --popover-foreground: 240 10% 4%;
     
-    --primary: 238 84% 59%; /* #4f46e5 */
-    --primary-foreground: 0 0% 100%;
+    --primary: 240 10% 4%; /* #09090b Carbon */
+    --primary-foreground: 0 0% 98%;
     
     --secondary: 240 5% 96%; /* #f4f4f5 */
     --secondary-foreground: 240 6% 10%;
@@ -30,24 +30,24 @@
 
     --border: 240 6% 90%; /* #e4e4e7 */
     --input: 240 6% 90%;
-    --ring: 238 84% 59%;
+    --ring: 240 10% 4%;
 
     --radius: 0.625rem;
-    --radius-card: 1rem;
+    --radius-card: 0.875rem;
   }
 
   .dark {
     --background: 240 10% 4%; /* #09090b */
     --foreground: 0 0% 98%; /* #fafafa */
     
-    --card: 240 10% 6%; /* #101014 */
+    --card: 240 6% 7%; /* #111113 */
     --card-foreground: 0 0% 98%;
     
-    --popover: 240 10% 6%;
+    --popover: 240 6% 7%;
     --popover-foreground: 0 0% 98%;
     
-    --primary: 238 84% 67%; /* #6366f1 */
-    --primary-foreground: 0 0% 100%;
+    --primary: 0 0% 98%; /* #fafafa */
+    --primary-foreground: 240 10% 4%;
     
     --secondary: 240 4% 12%; /* #1c1c21 */
     --secondary-foreground: 0 0% 98%;
@@ -63,7 +63,7 @@
 
     --border: 240 4% 16%; /* #27272a */
     --input: 240 4% 16%;
-    --ring: 238 84% 67%;
+    --ring: 240 5% 65%;
   }
 }
 
@@ -79,6 +79,21 @@
     @apply bg-background text-foreground antialiased selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     overflow-x: hidden;
+  }
+  /* Unified Carbon focus ring — zero harsh browser outlines */
+  input:focus,
+  textarea:focus,
+  select:focus,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: none;
+    border-color: hsl(var(--foreground));
+    box-shadow: 0 0 0 3px hsl(var(--foreground) / 0.08);
+  }
+  button:focus:not(:focus-visible),
+  a:focus:not(:focus-visible) {
+    outline: none;
   }
 }
 

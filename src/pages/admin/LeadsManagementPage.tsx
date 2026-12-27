@@ -98,6 +98,8 @@ export default function LeadsManagementPage() {
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [bulkAssignee, setBulkAssignee] = useState("");
   const [bulkStatus, setBulkStatus] = useState("");
+  const [page, setPage] = useState(1);
+  const LEADS_PAGE_SIZE = 50;
 
   // Computed status filter based on scopeFilter
   const effectiveStatus = useMemo(() => {
@@ -770,7 +772,9 @@ export default function LeadsManagementPage() {
                   </thead>
 
                   <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
-                    {leadsList.map((lead: any) => {
+                    {leadsList
+                      .slice((Math.min(page, Math.max(1, Math.ceil(leadsList.length / LEADS_PAGE_SIZE))) - 1) * LEADS_PAGE_SIZE, Math.min(page, Math.max(1, Math.ceil(leadsList.length / LEADS_PAGE_SIZE))) * LEADS_PAGE_SIZE)
+                      .map((lead: any) => {
                       const isSelected = selectedLeadIds.includes(lead.id);
 
                       const nextCallDate = lead.nextCallAt ? new Date(lead.nextCallAt) : null;
@@ -929,6 +933,41 @@ export default function LeadsManagementPage() {
                 </table>
               </div>
             )}
+            {leadsList.length > LEADS_PAGE_SIZE && (() => {
+              const totalPages = Math.max(1, Math.ceil(leadsList.length / LEADS_PAGE_SIZE));
+              const safePage = Math.min(page, totalPages);
+              const start = (safePage - 1) * LEADS_PAGE_SIZE + 1;
+              const end = Math.min(safePage * LEADS_PAGE_SIZE, leadsList.length);
+              return (
+                <div className="px-4 py-3 border-t border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-3 text-xs text-zinc-500">
+                  <span className="tabular-nums">
+                    Showing <strong className="text-zinc-900 dark:text-zinc-100">{start}–{end}</strong> of{" "}
+                    <strong className="text-zinc-900 dark:text-zinc-100">{leadsList.length}</strong>
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safePage <= 1}
+                      onClick={() => setPage(Math.max(1, safePage - 1))}
+                      className="px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] text-zinc-700 dark:text-zinc-300 disabled:opacity-40 hover:bg-zinc-50 dark:hover:bg-zinc-900 cursor-pointer disabled:cursor-default"
+                    >
+                      Previous
+                    </button>
+                    <span className="px-2 font-mono text-[11px] tabular-nums">
+                      {safePage} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setPage(Math.min(totalPages, safePage + 1))}
+                      className="px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] text-zinc-700 dark:text-zinc-300 disabled:opacity-40 hover:bg-zinc-50 dark:hover:bg-zinc-900 cursor-pointer disabled:cursor-default"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
