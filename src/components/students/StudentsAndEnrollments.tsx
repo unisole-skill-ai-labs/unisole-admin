@@ -257,6 +257,8 @@ function StudentsSection({ baseUrl }: { baseUrl: string }) {
 
   const [search, setSearch] = useState("");
   const [sourceFilter, setSourceFilter] = useState<string>("ALL");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 50;
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<any>(null);
   const [viewingStudent, setViewingStudent] = useState<any>(null);
@@ -452,7 +454,9 @@ function StudentsSection({ baseUrl }: { baseUrl: string }) {
               ) : filtered.length === 0 ? (
                 <tr><td colSpan={5} className="py-8 text-center text-zinc-400">No students found.</td></tr>
               ) : (
-                filtered.map((s: any) => (
+                filtered
+                  .slice((Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))) - 1) * PAGE_SIZE, Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))) * PAGE_SIZE)
+                  .map((s: any) => (
                   <tr key={s.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/40">
                     <td className="py-3.5 px-4">
                       <div className="font-extrabold text-sm text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
@@ -518,6 +522,41 @@ function StudentsSection({ baseUrl }: { baseUrl: string }) {
             </tbody>
           </table>
         </div>
+        {!isLoading && filtered.length > PAGE_SIZE && (() => {
+          const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+          const safePage = Math.min(page, totalPages);
+          const start = (safePage - 1) * PAGE_SIZE + 1;
+          const end = Math.min(safePage * PAGE_SIZE, filtered.length);
+          return (
+            <div className="px-4 py-3 border-t border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-3 text-xs text-zinc-500">
+              <span className="tabular-nums">
+                Showing <strong className="text-zinc-900 dark:text-zinc-100">{start}–{end}</strong> of{" "}
+                <strong className="text-zinc-900 dark:text-zinc-100">{filtered.length}</strong>
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage(Math.max(1, safePage - 1))}
+                  className="px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] text-zinc-700 dark:text-zinc-300 disabled:opacity-40 hover:bg-zinc-50 dark:hover:bg-zinc-900 cursor-pointer disabled:cursor-default"
+                >
+                  Previous
+                </button>
+                <span className="px-2 font-mono text-[11px] tabular-nums">
+                  {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage(Math.min(totalPages, safePage + 1))}
+                  className="px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] text-zinc-700 dark:text-zinc-300 disabled:opacity-40 hover:bg-zinc-50 dark:hover:bg-zinc-900 cursor-pointer disabled:cursor-default"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {isCreateModalOpen && (
@@ -569,6 +608,8 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
   const [updateEnrollmentPayLater, { isLoading: isUpdatingPayLater }] = useUpdateEnrollmentPayLaterMutation();
 
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 50;
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingEnrollment, setEditingEnrollment] = useState<any>(null);
 
@@ -733,6 +774,41 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
             </tbody>
           </table>
         </div>
+        {!isLoading && filtered.length > PAGE_SIZE && (() => {
+          const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+          const safePage = Math.min(page, totalPages);
+          const start = (safePage - 1) * PAGE_SIZE + 1;
+          const end = Math.min(safePage * PAGE_SIZE, filtered.length);
+          return (
+            <div className="px-4 py-3 border-t border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-3 text-xs text-zinc-500">
+              <span className="tabular-nums">
+                Showing <strong className="text-zinc-900 dark:text-zinc-100">{start}–{end}</strong> of{" "}
+                <strong className="text-zinc-900 dark:text-zinc-100">{filtered.length}</strong>
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage(Math.max(1, safePage - 1))}
+                  className="px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] text-zinc-700 dark:text-zinc-300 disabled:opacity-40 hover:bg-zinc-50 dark:hover:bg-zinc-900 cursor-pointer disabled:cursor-default"
+                >
+                  Previous
+                </button>
+                <span className="px-2 font-mono text-[11px] tabular-nums">
+                  {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage(Math.min(totalPages, safePage + 1))}
+                  className="px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] text-zinc-700 dark:text-zinc-300 disabled:opacity-40 hover:bg-zinc-50 dark:hover:bg-zinc-900 cursor-pointer disabled:cursor-default"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {showCreateModal && (
