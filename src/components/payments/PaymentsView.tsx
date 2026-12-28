@@ -89,9 +89,11 @@ import {
   BookOpen,
   Layers,
   Filter,
+  GraduationCap,
 } from "lucide-react";
 import Badge from "../ui/Badge";
 import Button from "../ui/Button";
+import CollegePricingTab from "./CollegePricingTab";
 import Modal from "../ui/Modal";
 import { formatPhone } from "../../utils/formatters";
 import { CANONICAL_CATALOG as COURSES_CATALOG } from "../../constants/offerings";
@@ -101,7 +103,7 @@ interface PaymentsViewProps {
 }
 
 export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
-  const [activeTab, setActiveTab] = useState<"orders" | "pricing" | "coupons" | "gateway">("orders");
+  const [activeTab, setActiveTab] = useState<"orders" | "pricing" | "college-pricing" | "coupons" | "gateway">("orders");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("PAID");
   const [pricingSearch, setPricingSearch] = useState("");
@@ -635,6 +637,18 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
         </button>
 
         <button
+          onClick={() => setActiveTab("college-pricing")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+            activeTab === "college-pricing"
+              ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/20"
+              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          }`}
+        >
+          <GraduationCap className="w-4 h-4" />
+          College Pricing
+        </button>
+
+        <button
           onClick={() => setActiveTab("gateway")}
           className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
             activeTab === "gateway"
@@ -646,6 +660,10 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
           Raw Gateway Transactions ({payments.length})
         </button>
       </div>
+
+      {activeTab === "college-pricing" && (
+        <CollegePricingTab baseUrl={baseUrl} pricingItems={pricingItems} />
+      )}
 
       {/* ============================================================ */}
       {/* TAB 1: COMMERCIAL ORDERS */}
