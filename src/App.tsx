@@ -34,7 +34,11 @@ import PermissionGuard from "./components/auth/PermissionGuard";
 
 function RootIndexRedirect() {
   const user = useSelector((s: any) => s.auth.user);
-  const isSales = user?.role === "SALES" || (user?.designation || "").toUpperCase().includes("SALES");
+  const role = String(user?.role || "").toUpperCase();
+  if (role === "SUPER_ADMIN" || role === "ADMIN") {
+    return <Navigate to="/dashboard" replace />;
+  }
+  const isSales = role === "SALES" || (user?.designation || "").toUpperCase().includes("SALES");
   if (isSales) {
     return <Navigate to="/leads" replace />;
   }
