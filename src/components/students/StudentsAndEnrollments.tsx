@@ -933,6 +933,9 @@ function CreateEnrollmentModal({
   );
 
   const filteredPathways = pathways.filter((p: any) => {
+    if (p.isActive === false || p.is_active === false) return false;
+    const st = String(p.status || "").toUpperCase();
+    if (st === "DRAFT" || st === "ARCHIVED" || st === "HIDDEN") return false;
     const term = pathwaySearch.trim().toLowerCase();
     if (!term) return true;
     return (
