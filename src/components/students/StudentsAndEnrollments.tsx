@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { useSelector } from "react-redux";
 import {
   useGetStudentsQuery,
   useGetStudentDetailsQuery,
@@ -45,6 +46,10 @@ import {
   Calendar,
   Download,
   Eye,
+  ArrowRightLeft,
+  ShieldCheck,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
 import Badge from "../ui/Badge";
 import Button from "../ui/Button";
@@ -569,10 +574,13 @@ function StudentsSection({ baseUrl }: { baseUrl: string }) {
 
       {editingStudent && (
         <StudentModal
+          baseUrl={baseUrl}
           student={editingStudent}
-          isLoading={isUpdating}
           onClose={() => setEditingStudent(null)}
-          onSave={handleSave}
+          onUpdated={() => {
+            setEditingStudent(null);
+            refetch();
+          }}
         />
       )}
 
@@ -833,28 +841,418 @@ function EnrollmentsSection({ baseUrl }: { baseUrl: string }) {
   );
 }
 
-function StudentModal({ student, isLoading, onClose, onSave }: any) {
+function StudentModal({
+  baseUrl,
+  student,
+  onClose,
+  onUpdated,
+}: {
+  baseUrl: string;
+  student: any;
+  onClose: () => void;
+  onUpdated: () => void;
+}) {
+  const token = useSelector((s: any) => s.auth.token);
+
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Account fields
   const [name, setName] = useState(student?.name || "");
   const [phone, setPhone] = useState(student?.phone || "");
+  const [email, setEmail] = useState(student?.email || "");
   const [role, setRole] = useState(student?.role || "STUDENT");
+  const [isActive, setIsActive] = useState(student?.isActive !== false);
+
+  // Academic / Internship Profile
+  const [collegeId, setCollegeId] = useState("");
+  const [programId, setProgramId] = useState("");
+  const [streamId, setStreamId] = useState("");
+  const [yearOfStudy, setYearOfStudy] = useState<string>("");
+  const [universityRollNumber, setUniversityRollNumber] = useState("");
+
+  // Course Transfer (Optional)
+  const [transferFromEnrollmentId, setTransferFromEnrollmentId] = useState("");
+  const [transferToPathwayId, setTransferToPathwayId] = useState("");
+  const [reason, setReason] = useState("");
+
+  // Options & audit metadata from backend
+  const [colleges, setColleges] = useState<any[]>([]);
+  const [programs, setPrograms] = useState<any[]>([]);
+  const [pathways, setPathways] = useState<any[]>([]);
+  const [enrollments, setEnrollments] = useState<any[]>([]);
+  const [auditLog, setAuditLog] = useState<any[]>([]);
+  const [hasInternshipReg, setHasInternshipReg] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadProfile = async () => {
+      setLoadingProfile(true);
+      setError(null);
+      try {
+        const cleanBase = (baseUrl || "").replace(/\/+$/, "");
+        const res = await fetch(`${cleanBase}/api/admin/students/${student.id}/full-profile`, {
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(json?.error || json?.message || `Failed to load student profile (${res.status})`);
+        }
+        if (cancelled) return;
+        const d = json?.data || {};
+        const u = d.user || {};
+        const reg = d.internshipRegistration || null;
+
+        setName(u.name || "");
+        setPhone(u.phone || "");
+        setEmail(u.email || "");
+        setRole(u.role || "STUDENT");
+        setIsActive(u.isActive !== false);
+
+        setCollegeId(reg?.collegeId || u.collegeId || "");
+        setProgramId(reg?.programId || "");
+        setStreamId(reg?.streamId || "");
+        setYearOfStudy(
+          reg?.yearOfStudy !== null && reg?.yearOfStudy !== undefined
+            ? String(reg.yearOfStudy)
+            : ""
+        );
+        setUniversityRollNumber(reg?.universityRollNumber || u.universityRollNumber || "");
+        setHasInternshipReg(Boolean(reg));
+
+        setColleges(Array.isArray(d.options?.colleges) ? d.options.colleges : []);
+        setPrograms(Array.isArray(d.options?.programs) ? d.options.programs : []);
+        setPathways(Array.isArray(d.options?.pathways) ? d.options.pathways : []);
+        setEnrollments(Array.isArray(d.enrollments) ? d.enrollments : []);
+        setAuditLog(Array.isArray(d.auditLog) ? d.auditLog : []);
+      } catch (err: any) {
+        if (!cancelled) {
+          setError(err?.message || "Failed to load student profile.");
+        }
+      } finally {
+        if (!cancelled) setLoadingProfile(false);
+      }
+    };
+    loadProfile();
+    return () => {
+      cancelled = true;
+    };
+  }, [baseUrl, student?.id, token]);
+
+  const selectedProgram = programs.find((p: any) => p.id === programId) || null;
+  const availableStreams = Array.isArray(selectedProgram?.streams) ? selectedProgram.streams : [];
+  const activeEnrollments = enrollments.filter((e: any) => e.status === "ACTIVE");
+  const selectedSourceEnrollment = activeEnrollments.find((e: any) => e.id === transferFromEnrollmentId) || null;
+  const sourcePathwayId = selectedSourceEnrollment?.pathwayId || selectedSourceEnrollment?.itemId || null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    if (transferFromEnrollmentId && !transferToPathwayId) {
+      setError("Please select a target course/pathway to complete the transfer, or clear the source enrollment.");
+      return;
+    }
+    if (!transferFromEnrollmentId && transferToPathwayId) {
+      setError("Please select which active enrollment you want to transfer from.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const cleanBase = (baseUrl || "").replace(/\/+$/, "");
+      const payload: Record<string, any> = {
+        name: name.trim(),
+        phone: phone.trim(),
+        email: email.trim() || null,
+        role,
+        isActive,
+        collegeId: collegeId || null,
+        programId: programId || null,
+        streamId: streamId || null,
+        yearOfStudy: yearOfStudy === "" ? null : Number(yearOfStudy),
+        universityRollNumber: universityRollNumber.trim() || null,
+      };
+      if (transferFromEnrollmentId && transferToPathwayId) {
+        payload.transferFromEnrollmentId = transferFromEnrollmentId;
+        payload.transferToPathwayId = transferToPathwayId;
+      }
+      if (reason.trim()) {
+        payload.reason = reason.trim();
+      }
+
+      const res = await fetch(`${cleanBase}/api/admin/students/${student.id}/full-profile`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error || json?.message || `Failed to save changes (${res.status})`);
+      }
+      onUpdated();
+    } catch (err: any) {
+      setError(err?.message || "Failed to save changes.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const selectClass =
+    "w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-medium text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 dark:focus:ring-zinc-100/15";
+  const labelClass = "block text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400 mb-1.5";
 
   return (
-    <Modal isOpen={true} onClose={onClose} title="Edit Learner Account" maxWidth="max-w-md">
-      <form onSubmit={(e) => { e.preventDefault(); onSave({ name, phone, role }); }} className="space-y-4">
-        <Input label="Learner Full Name" value={name} onChange={(e) => setName(e.target.value)} />
-        <Input label="Phone Number" value={phone} onChange={(e) => setPhone(e.target.value)} required />
-        <div>
-          <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">User Role</label>
-          <select value={role} onChange={(e) => setRole(e.target.value)} className="w-full px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold">
-            <option value="STUDENT">STUDENT</option>
-            <option value="ADMIN">ADMIN</option>
-          </select>
+    <Modal isOpen={true} onClose={onClose} title="Edit Learner Profile & Course Transfer" maxWidth="max-w-2xl">
+      {loadingProfile ? (
+        <div className="py-12 flex flex-col items-center justify-center gap-3 text-zinc-500 dark:text-zinc-400">
+          <Loader2 className="w-5 h-5 animate-spin" />
+          <p className="text-xs font-medium">Loading full learner profile...</p>
         </div>
-        <div className="pt-2 flex justify-end gap-2 border-t border-zinc-100 dark:border-zinc-800">
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" size="sm" loading={isLoading}>Update Account</Button>
-        </div>
-      </form>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-6 max-h-[75vh] overflow-y-auto pr-1">
+          {error && (
+            <div className="flex items-start gap-2.5 p-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 text-xs">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* 1. Account */}
+          <section className="space-y-3">
+            <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-zinc-100">
+                1. Account
+              </h4>
+              <span className="font-mono text-[10px] text-zinc-400">{student.id}</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Input label="Learner Full Name" value={name} onChange={(e) => setName(e.target.value)} />
+              <Input label="Phone Number" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+              <Input label="Email Address" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="student@example.com" />
+              <div>
+                <label className={labelClass}>User Role</label>
+                <select value={role} onChange={(e) => setRole(e.target.value)} className={selectClass}>
+                  <option value="STUDENT">STUDENT</option>
+                  <option value="ADMIN">ADMIN</option>
+                </select>
+              </div>
+            </div>
+            <label className="inline-flex items-center gap-2.5 pt-1 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={isActive}
+                onChange={(e) => setIsActive(e.target.checked)}
+                className="w-4 h-4 rounded border-zinc-300 dark:border-zinc-700 accent-zinc-900 dark:accent-zinc-100"
+              />
+              <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                Account Active (uncheck to suspend login)
+              </span>
+            </label>
+          </section>
+
+          {/* 2. Academic & Internship Profile */}
+          <section className="space-y-3">
+            <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-zinc-100">
+                2. Academic & Internship Profile
+              </h4>
+              {hasInternshipReg ? (
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                  Syncs Registration
+                </span>
+              ) : (
+                <span className="text-[10px] font-medium text-zinc-400">No internship form yet</span>
+              )}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="sm:col-span-2">
+                <label className={labelClass}>College / University</label>
+                <select value={collegeId} onChange={(e) => setCollegeId(e.target.value)} className={selectClass}>
+                  <option value="">— Not set —</option>
+                  {colleges.map((c: any) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Program</label>
+                <select
+                  value={programId}
+                  onChange={(e) => {
+                    setProgramId(e.target.value);
+                    setStreamId("");
+                  }}
+                  className={selectClass}
+                >
+                  <option value="">— Select Program —</option>
+                  {programs.map((p: any) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Stream / Specialization</label>
+                <select
+                  value={streamId}
+                  onChange={(e) => setStreamId(e.target.value)}
+                  disabled={!programId || availableStreams.length === 0}
+                  className={`${selectClass} disabled:opacity-50`}
+                >
+                  <option value="">
+                    {!programId ? "Select a program first" : availableStreams.length === 0 ? "No streams available" : "— Select Stream —"}
+                  </option>
+                  {availableStreams.map((s: any) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Year of Study</label>
+                <select value={yearOfStudy} onChange={(e) => setYearOfStudy(e.target.value)} className={selectClass}>
+                  <option value="">— Not set —</option>
+                  <option value="1">1st Year</option>
+                  <option value="2">2nd Year</option>
+                  <option value="3">3rd Year</option>
+                  <option value="4">4th Year</option>
+                  <option value="0">Other</option>
+                </select>
+              </div>
+              <Input
+                label="University Roll Number"
+                value={universityRollNumber}
+                onChange={(e) => setUniversityRollNumber(e.target.value)}
+                placeholder="e.g. 22CS101"
+              />
+            </div>
+          </section>
+
+          {/* 3. Course Transfer (Optional) */}
+          <section className="space-y-3">
+            <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+                3. Transfer Course (Optional)
+              </h4>
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Immutable Order & Payment IDs
+              </span>
+            </div>
+
+            {activeEnrollments.length === 0 ? (
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200/70 dark:border-zinc-800 rounded-xl px-3.5 py-2.5">
+                No active enrollments found for this learner. Use <strong>Enrollments → Grant Pathway</strong> to assign a new course.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className={labelClass}>From Active Enrollment</label>
+                    <select
+                      value={transferFromEnrollmentId}
+                      onChange={(e) => {
+                        setTransferFromEnrollmentId(e.target.value);
+                        if (!e.target.value) setTransferToPathwayId("");
+                      }}
+                      className={selectClass}
+                    >
+                      <option value="">— No transfer —</option>
+                      {activeEnrollments.map((enr: any) => {
+                        const amount =
+                          enr.orderTotalPaise !== null && enr.orderTotalPaise !== undefined
+                            ? ` • ₹${(Number(enr.orderTotalPaise) / 100).toFixed(0)}`
+                            : "";
+                        const orderInfo = enr.orderNumber ? ` (${enr.orderNumber}${amount})` : "";
+                        return (
+                          <option key={enr.id} value={enr.id}>
+                            {(enr.pathwayTitle || enr.pathwayId || enr.itemId) + orderInfo}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={labelClass}>To Target Course / Pathway</label>
+                    <select
+                      value={transferToPathwayId}
+                      onChange={(e) => setTransferToPathwayId(e.target.value)}
+                      disabled={!transferFromEnrollmentId}
+                      className={`${selectClass} disabled:opacity-50`}
+                    >
+                      <option value="">
+                        {transferFromEnrollmentId ? "— Select New Pathway —" : "Pick source enrollment first"}
+                      </option>
+                      {pathways
+                        .filter((p: any) => p.id !== sourcePathwayId)
+                        .map((p: any) => (
+                          <option key={p.id} value={p.id}>
+                            {p.title}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Order ID & Razorpay Payment ID remain unchanged (immutable ledger). Old enrollment is marked <code className="font-mono">CANCELLED</code> and the new enrollment is created as <code className="font-mono">ACTIVE</code> linked to the same order.
+                </p>
+              </div>
+            )}
+
+            <Input
+              label="Reason / Audit Note (Optional)"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. Student requested track switch from Music to Physical Education"
+            />
+          </section>
+
+          {auditLog.length > 0 && (
+            <section className="space-y-2 pt-1">
+              <h5 className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                Recent Admin Audit Log
+              </h5>
+              <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
+                {auditLog.slice(0, 5).map((entry: any, idx: number) => (
+                  <div
+                    key={idx}
+                    className="text-[11px] px-3 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/60 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 flex items-center justify-between gap-2"
+                  >
+                    <span className="truncate">
+                      <strong className="text-zinc-800 dark:text-zinc-200 font-semibold">{entry.action}</strong>
+                      {entry.reason ? ` — ${entry.reason}` : ""}
+                    </span>
+                    <span className="font-mono text-[10px] shrink-0 text-zinc-400">
+                      {entry.at ? new Date(entry.at).toLocaleDateString() : ""}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <div className="pt-3 flex justify-end gap-2 border-t border-zinc-100 dark:border-zinc-800 sticky bottom-0 bg-white dark:bg-zinc-950">
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="sm" loading={saving}>
+              {transferFromEnrollmentId && transferToPathwayId ? "Save & Transfer Course" : "Save Changes"}
+            </Button>
+          </div>
+        </form>
+      )}
     </Modal>
   );
 }
