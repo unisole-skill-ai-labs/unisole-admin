@@ -54,6 +54,7 @@ export default function PaymentsAnalyticsTab({ baseUrl, onSummaryLoaded }: Payme
 
   const [groupMode, setGroupMode] = useState<GroupMode>("program");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "PAID" | "UNPAID">("ALL");
+  const [categoryFilter, setCategoryFilter] = useState<"ALL" | "INTERNSHIP" | "FULL_COURSE">("ALL");
   const [programFilter, setProgramFilter] = useState("ALL");
   const [courseFilter, setCourseFilter] = useState("ALL");
   const [collegeFilter, setCollegeFilter] = useState("ALL");
@@ -109,6 +110,11 @@ export default function PaymentsAnalyticsTab({ baseUrl, onSummaryLoaded }: Payme
     return data.students.filter((s) => {
       if (statusFilter === "PAID" && !s.isPaid) return false;
       if (statusFilter === "UNPAID" && s.isPaid) return false;
+      if (categoryFilter !== "ALL") {
+        const isInt = String(s.pathwayId || "").startsWith("pwy_int_");
+        if (categoryFilter === "INTERNSHIP" && !isInt) return false;
+        if (categoryFilter === "FULL_COURSE" && isInt) return false;
+      }
       if (programFilter !== "ALL" && s.programId !== programFilter) return false;
       if (courseFilter !== "ALL" && s.pathwayId !== courseFilter) return false;
       if (collegeFilter !== "ALL" && s.collegeId !== collegeFilter) return false;
@@ -118,7 +124,7 @@ export default function PaymentsAnalyticsTab({ baseUrl, onSummaryLoaded }: Payme
       }
       return true;
     });
-  }, [data, statusFilter, programFilter, courseFilter, collegeFilter, search]);
+  }, [data, statusFilter, categoryFilter, programFilter, courseFilter, collegeFilter, search]);
 
   const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -133,6 +139,7 @@ export default function PaymentsAnalyticsTab({ baseUrl, onSummaryLoaded }: Payme
 
   const resetFilters = () => {
     setStatusFilter("ALL");
+    setCategoryFilter("ALL");
     setProgramFilter("ALL");
     setCourseFilter("ALL");
     setCollegeFilter("ALL");
@@ -181,7 +188,7 @@ export default function PaymentsAnalyticsTab({ baseUrl, onSummaryLoaded }: Payme
     );
   }
 
-  const hasFilters = statusFilter !== "ALL" || programFilter !== "ALL" || courseFilter !== "ALL" || collegeFilter !== "ALL" || search.trim() !== "";
+  const hasFilters = statusFilter !== "ALL" || categoryFilter !== "ALL" || programFilter !== "ALL" || courseFilter !== "ALL" || collegeFilter !== "ALL" || search.trim() !== "";
 
   return (
     <div className="space-y-4">
@@ -309,6 +316,30 @@ export default function PaymentsAnalyticsTab({ baseUrl, onSummaryLoaded }: Payme
             ))}
           </div>
 
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
+            {([
+              { id: "ALL", label: "All Types" },
+              { id: "INTERNSHIP", label: "Internships" },
+              { id: "FULL_COURSE", label: "Full Courses" },
+            ] as const).map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setCategoryFilter(cat.id);
+                  setPage(1);
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                  categoryFilter === cat.id
+                    ? "bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950"
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100"
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
           <div className="relative min-w-[200px] flex-1 sm:flex-none">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" />
             <input
@@ -399,8 +430,11 @@ export default function PaymentsAnalyticsTab({ baseUrl, onSummaryLoaded }: Payme
                       <div className="font-semibold text-zinc-950 dark:text-zinc-100">{s.name}</div>
                       <div className="font-mono text-[10px] text-zinc-500">{s.phone ? formatPhone(s.phone) : s.userId}</div>
                     </td>
-                    <td className="py-2.5 px-3 text-zinc-800 dark:text-zinc-200 max-w-[260px] truncate">
-                      {s.pathwayTitle}
+                    <td className="py-2.5 px-3 text-zinc-800 dark:text-zinc-200 max-w-[260px]">
+                      <div className="truncate">{s.pathwayTitle}</div>
+                      <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-500">
+                        {String(s.pathwayId || "").startsWith("pwy_int_") ? "Internship" : "Full Course"}
+                      </span>
                     </td>
                     <td className="py-2.5 px-3 text-zinc-500 dark:text-zinc-400 max-w-[260px] truncate">
                       {s.collegeName} · <span className="text-zinc-700 dark:text-zinc-300 font-medium">{s.programName}</span>

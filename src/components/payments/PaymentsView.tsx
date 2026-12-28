@@ -112,6 +112,7 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
   const [activeProgramCount, setActiveProgramCount] = useState<number>(0);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("PAID");
+  const [categoryFilter, setCategoryFilter] = useState<"ALL" | "INTERNSHIP" | "FULL_COURSE">("ALL");
   const [pricingSearch, setPricingSearch] = useState("");
   const [pricingTypeFilter, setPricingTypeFilter] = useState("ALL");
 
@@ -783,18 +784,41 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
               />
             </div>
 
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full sm:w-auto px-3.5 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold text-zinc-700 dark:text-zinc-300 focus:outline-hidden"
-            >
-              <option value="ALL">All Order Statuses</option>
-              <option value="PAID">PAID</option>
-              <option value="PENDING">PENDING</option>
-              <option value="FAILED">FAILED</option>
-              <option value="CANCELLED">CANCELLED</option>
-              <option value="REFUNDED">REFUNDED</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
+                {([
+                  { id: "ALL", label: "All" },
+                  { id: "INTERNSHIP", label: "Internships" },
+                  { id: "FULL_COURSE", label: "Full Courses" },
+                ] as const).map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                      categoryFilter === cat.id
+                        ? "bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100"
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="w-full sm:w-auto px-3.5 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold text-zinc-700 dark:text-zinc-300 focus:outline-hidden"
+              >
+                <option value="ALL">All Order Statuses</option>
+                <option value="PAID">PAID</option>
+                <option value="PENDING">PENDING</option>
+                <option value="FAILED">FAILED</option>
+                <option value="CANCELLED">CANCELLED</option>
+                <option value="REFUNDED">REFUNDED</option>
+              </select>
+            </div>
           </div>
 
           {/* Orders Table */}
@@ -818,7 +842,13 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
                   ) : orders.length === 0 ? (
                     <tr><td colSpan={7} className="py-8 text-center text-zinc-400">No commercial orders found.</td></tr>
                   ) : (
-                    orders.map((o: any) => {
+                    orders
+                      .filter((o: any) => {
+                        if (categoryFilter === "ALL") return true;
+                        const hasInt = (o.items || []).some((it: any) => String(it.itemId || "").startsWith("pwy_int_"));
+                        return categoryFilter === "INTERNSHIP" ? hasInt : !hasInt;
+                      })
+                      .map((o: any) => {
                       const amountRupees = (Number(o.totalPaise) || 0) / 100;
                       const discountRupees = (Number(o.discountPaise) || 0) / 100;
                       return (
@@ -840,11 +870,17 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
                           <td className="py-3.5 px-4">
                             {o.items && o.items.length > 0 ? (
                               <div className="space-y-1">
-                                {o.items.map((it: any) => (
-                                  <div key={it.id} className="font-medium text-zinc-800 dark:text-zinc-200 leading-snug">
-                                    {it.itemTitle || it.itemId}
-                                  </div>
-                                ))}
+                                {o.items.map((it: any) => {
+                                  const isInternship = String(it.itemId || "").startsWith("pwy_int_");
+                                  return (
+                                    <div key={it.id} className="font-medium text-zinc-800 dark:text-zinc-200 leading-snug flex items-center gap-1.5 flex-wrap">
+                                      <span>{it.itemTitle || it.itemId}</span>
+                                      <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+                                        {isInternship ? "Internship" : "Full Course"}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             ) : (
                               <span className="text-zinc-400 italic">No line items</span>
