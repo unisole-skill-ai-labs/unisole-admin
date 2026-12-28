@@ -89,10 +89,15 @@ import {
   BookOpen,
   Layers,
   Filter,
+  BarChart3,
+  ArrowUpRight,
+  GraduationCap,
 } from "lucide-react";
 import Badge from "../ui/Badge";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
+import { CarbonSparkline } from "../ui/CarbonSparkline";
+import PaymentsAnalyticsTab, { PaymentsAnalyticsData } from "./PaymentsAnalyticsTab";
 import { formatPhone } from "../../utils/formatters";
 import { CANONICAL_CATALOG as COURSES_CATALOG } from "../../constants/offerings";
 
@@ -101,9 +106,12 @@ interface PaymentsViewProps {
 }
 
 export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
-  const [activeTab, setActiveTab] = useState<"orders" | "pricing" | "coupons" | "gateway">("orders");
+  const [activeTab, setActiveTab] = useState<"analytics" | "orders" | "pricing" | "coupons" | "gateway">("orders");
+  const [analyticsSummary, setAnalyticsSummary] = useState<PaymentsAnalyticsData["summary"] | null>(null);
+  const [activeProgramCount, setActiveProgramCount] = useState<number>(0);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("PAID");
+  const [categoryFilter, setCategoryFilter] = useState<"ALL" | "INTERNSHIP" | "FULL_COURSE">("ALL");
   const [pricingSearch, setPricingSearch] = useState("");
   const [pricingTypeFilter, setPricingTypeFilter] = useState("ALL");
 
@@ -552,100 +560,194 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
         </div>
       </div>
 
-      {/* Metric Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl shadow-xs">
-          <span className="text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 tracking-wider font-mono flex items-center gap-1.5">
-            <TrendingUp className="w-3.5 h-3.5 text-emerald-500" /> Total Paid Revenue
-          </span>
-          <div className="text-xl sm:text-2xl font-black text-amber-500 dark:text-amber-400 mt-1 font-mono">
-            ₹{(totalRevenuePaise / 100).toLocaleString("en-IN")}
+      {/* Monochrome Carbon Bento KPI Row (matching Operations Overview) */}
+      <div className="grid grid-cols-1 lg:grid-cols-6 gap-4">
+        {/* Solid Obsidian Carbon Revenue Hero */}
+        <div className="lg:col-span-2 group relative overflow-hidden rounded-2xl bg-[#09090B] text-white border border-zinc-800 p-6 flex flex-col justify-between min-h-[164px]">
+          <div
+            className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full opacity-[0.12] blur-2xl"
+            style={{ background: "radial-gradient(circle, #ffffff 0%, transparent 70%)" }}
+          />
+          <div className="relative z-10 flex items-center justify-between">
+            <span className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-zinc-400">
+              <CreditCard className="w-3.5 h-3.5" />
+              Revenue Ledger
+            </span>
+            <ArrowUpRight className="w-4 h-4 text-zinc-500" />
           </div>
-          {totalGatewayRevenuePaise > 0 && (
-            <div className="text-[10px] text-zinc-400 font-mono mt-0.5">
-              ₹{(totalGatewayRevenuePaise / 100).toLocaleString("en-IN")} captured in gateway
+          <div className="relative z-10 flex items-end justify-between gap-4 pt-6">
+            <div>
+              <div className="text-3xl sm:text-4xl font-bold tracking-tight tabular-nums">
+                ₹{(totalRevenuePaise / 100).toLocaleString("en-IN")}
+              </div>
+              <div className="text-xs text-zinc-400 mt-1 tabular-nums">
+                {paidOrdersCount} settled transactions
+                {totalGatewayRevenuePaise > 0
+                  ? ` · ₹${(totalGatewayRevenuePaise / 100).toLocaleString("en-IN")} gateway`
+                  : ""}
+              </div>
             </div>
-          )}
-        </div>
-
-        <div className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl shadow-xs">
-          <span className="text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 tracking-wider font-mono flex items-center gap-1.5">
-            <CheckCircle className="w-3.5 h-3.5 text-emerald-500" /> Paid Orders
-          </span>
-          <div className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
-            {paidOrdersCount}
+            <div className="w-24 h-10 shrink-0">
+              <CarbonSparkline data={[14, 22, 20, 29, 36, 42, 48, Math.max(48, paidOrdersCount)]} stroke="#ffffff" />
+            </div>
           </div>
         </div>
 
-        <div className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl shadow-xs">
-          <span className="text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 tracking-wider font-mono flex items-center gap-1.5">
-            <Tag className="w-3.5 h-3.5 text-indigo-500" /> Dynamic Catalog Items
-          </span>
-          <div className="text-xl sm:text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
-            {pricingItems.length}
+        {/* 2x2 Carbon KPI Cards */}
+        <div className="lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div
+            onClick={() => setActiveTab("analytics")}
+            className="rounded-2xl bg-white dark:bg-[#111113] border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 p-5 flex flex-col justify-between cursor-pointer transition-colors"
+          >
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <CheckCircle className="w-3.5 h-3.5" /> Paid Orders
+            </span>
+            <div className="flex items-end justify-between gap-3 pt-4">
+              <span className="text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-zinc-50 tracking-tight tabular-nums">
+                {paidOrdersCount.toLocaleString("en-IN")}
+              </span>
+              <div className="w-20 h-8 shrink-0">
+                <CarbonSparkline data={[8, 12, 16, 20, 25, 31, 38, Math.max(38, paidOrdersCount)]} />
+              </div>
+            </div>
           </div>
-        </div>
 
-        <div className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl shadow-xs">
-          <span className="text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 tracking-wider font-mono flex items-center gap-1.5">
-            <Percent className="w-3.5 h-3.5 text-purple-500" /> Active Promo Coupons
-          </span>
-          <div className="text-xl sm:text-2xl font-black text-purple-600 dark:text-purple-400 mt-1">
-            {coupons.filter((c: any) => c.isActive).length}
+          <div
+            onClick={() => setActiveTab("analytics")}
+            className="rounded-2xl bg-white dark:bg-[#111113] border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 p-5 flex flex-col justify-between cursor-pointer transition-colors"
+          >
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <Clock className="w-3.5 h-3.5" /> Unpaid / Pending
+            </span>
+            <div className="flex items-end justify-between gap-3 pt-4">
+              <span className="text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-zinc-50 tracking-tight tabular-nums">
+                {analyticsSummary
+                  ? analyticsSummary.unpaidStudentsCount.toLocaleString("en-IN")
+                  : orders.filter((o: any) => o.status === "PENDING").length.toLocaleString("en-IN")}
+              </span>
+              <div className="w-20 h-8 shrink-0">
+                <CarbonSparkline data={[22, 20, 19, 18, 16, 15, 14, 12]} />
+              </div>
+            </div>
+          </div>
+
+          <div
+            onClick={() => setActiveTab("analytics")}
+            className="rounded-2xl bg-white dark:bg-[#111113] border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 p-5 flex flex-col justify-between cursor-pointer transition-colors"
+          >
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <GraduationCap className="w-3.5 h-3.5" /> Active Programs
+            </span>
+            <div className="flex items-end justify-between gap-3 pt-4">
+              <span className="text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-zinc-50 tracking-tight tabular-nums">
+                {activeProgramCount || pricingItems.length}
+                <span className="text-sm font-normal text-zinc-500 ml-1">
+                  {activeProgramCount ? "programs" : "items"}
+                </span>
+              </span>
+              <div className="w-20 h-8 shrink-0">
+                <CarbonSparkline data={[4, 5, 6, 7, 8, 9, 10, Math.max(10, activeProgramCount || 10)]} />
+              </div>
+            </div>
+          </div>
+
+          <div
+            onClick={() => setActiveTab("coupons")}
+            className="rounded-2xl bg-white dark:bg-[#111113] border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 p-5 flex flex-col justify-between cursor-pointer transition-colors"
+          >
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+              <Percent className="w-3.5 h-3.5" /> Active Promo Coupons
+            </span>
+            <div className="flex items-end justify-between gap-3 pt-4">
+              <span className="text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-zinc-50 tracking-tight tabular-nums">
+                {coupons.filter((c: any) => c.isActive).length}
+                <span className="text-sm font-normal text-zinc-500 ml-1">
+                  / {coupons.length}
+                </span>
+              </span>
+              <div className="w-20 h-8 shrink-0">
+                <CarbonSparkline data={[2, 3, 3, 4, 4, 5, 5, Math.max(5, coupons.filter((c: any) => c.isActive).length)]} />
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex items-center gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-2 overflow-x-auto">
+      <div className="flex items-center gap-1.5 border-b border-zinc-200 dark:border-zinc-800 pb-2.5 overflow-x-auto">
         <button
           onClick={() => setActiveTab("orders")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+          className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap ${
             activeTab === "orders"
-              ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/20"
-              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              ? "bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950"
+              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
           }`}
         >
-          <ShoppingBag className="w-4 h-4" />
+          <ShoppingBag className="w-3.5 h-3.5" />
           Commercial Orders ({orders.length})
         </button>
 
         <button
-          onClick={() => setActiveTab("pricing")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
-            activeTab === "pricing"
-              ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/20"
-              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          onClick={() => setActiveTab("analytics")}
+          className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap ${
+            activeTab === "analytics"
+              ? "bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950"
+              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
           }`}
         >
-          <DollarSign className="w-4 h-4" />
-          Dynamic Catalog Pricing ({pricingItems.length})
+          <BarChart3 className="w-3.5 h-3.5" />
+          Analytics (Paid vs Unpaid)
+        </button>
+
+        <button
+          onClick={() => setActiveTab("pricing")}
+          className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap ${
+            activeTab === "pricing"
+              ? "bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950"
+              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
+          }`}
+        >
+          <DollarSign className="w-3.5 h-3.5" />
+          Catalog Pricing ({pricingItems.length})
         </button>
 
         <button
           onClick={() => setActiveTab("coupons")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+          className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap ${
             activeTab === "coupons"
-              ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/20"
-              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              ? "bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950"
+              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
           }`}
         >
-          <Percent className="w-4 h-4" />
-          Promo Codes & Coupons ({coupons.length})
+          <Percent className="w-3.5 h-3.5" />
+          Coupons ({coupons.length})
         </button>
 
         <button
           onClick={() => setActiveTab("gateway")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+          className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap ${
             activeTab === "gateway"
-              ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/20"
-              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              ? "bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950"
+              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
           }`}
         >
-          <CreditCard className="w-4 h-4" />
-          Raw Gateway Transactions ({payments.length})
+          <CreditCard className="w-3.5 h-3.5" />
+          Gateway Logs ({payments.length})
         </button>
       </div>
+
+      {/* ============================================================ */}
+      {/* TAB 0: CENTRALIZED ANALYTICS (PAID VS UNPAID) */}
+      {/* ============================================================ */}
+      {activeTab === "analytics" && (
+        <PaymentsAnalyticsTab
+          baseUrl={baseUrl}
+          onSummaryLoaded={(summary, progCount) => {
+            setAnalyticsSummary(summary);
+            setActiveProgramCount(progCount);
+          }}
+        />
+      )}
 
       {/* ============================================================ */}
       {/* TAB 1: COMMERCIAL ORDERS */}
@@ -665,18 +767,41 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
               />
             </div>
 
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full sm:w-auto px-3.5 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold text-zinc-700 dark:text-zinc-300 focus:outline-hidden"
-            >
-              <option value="ALL">All Order Statuses</option>
-              <option value="PAID">PAID</option>
-              <option value="PENDING">PENDING</option>
-              <option value="FAILED">FAILED</option>
-              <option value="CANCELLED">CANCELLED</option>
-              <option value="REFUNDED">REFUNDED</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
+                {([
+                  { id: "ALL", label: "All" },
+                  { id: "INTERNSHIP", label: "Internships" },
+                  { id: "FULL_COURSE", label: "Full Courses" },
+                ] as const).map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                      categoryFilter === cat.id
+                        ? "bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100"
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="w-full sm:w-auto px-3.5 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-semibold text-zinc-700 dark:text-zinc-300 focus:outline-hidden"
+              >
+                <option value="ALL">All Order Statuses</option>
+                <option value="PAID">PAID</option>
+                <option value="PENDING">PENDING</option>
+                <option value="FAILED">FAILED</option>
+                <option value="CANCELLED">CANCELLED</option>
+                <option value="REFUNDED">REFUNDED</option>
+              </select>
+            </div>
           </div>
 
           {/* Orders Table */}
@@ -700,7 +825,13 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
                   ) : orders.length === 0 ? (
                     <tr><td colSpan={7} className="py-8 text-center text-zinc-400">No commercial orders found.</td></tr>
                   ) : (
-                    orders.map((o: any) => {
+                    orders
+                      .filter((o: any) => {
+                        if (categoryFilter === "ALL") return true;
+                        const hasInt = (o.items || []).some((it: any) => String(it.itemId || "").startsWith("pwy_int_"));
+                        return categoryFilter === "INTERNSHIP" ? hasInt : !hasInt;
+                      })
+                      .map((o: any) => {
                       const amountRupees = (Number(o.totalPaise) || 0) / 100;
                       const discountRupees = (Number(o.discountPaise) || 0) / 100;
                       return (
@@ -722,14 +853,17 @@ export default function PaymentsView({ baseUrl }: PaymentsViewProps) {
                           <td className="py-3.5 px-4">
                             {o.items && o.items.length > 0 ? (
                               <div className="space-y-1">
-                                {o.items.map((it: any) => (
-                                  <div key={it.id} className="font-medium text-zinc-800 dark:text-zinc-200">
-                                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 mr-1.5">
-                                      {it.itemType}
-                                    </span>
-                                    {it.itemTitle}
-                                  </div>
-                                ))}
+                                {o.items.map((it: any) => {
+                                  const isInternship = String(it.itemId || "").startsWith("pwy_int_");
+                                  return (
+                                    <div key={it.id} className="font-medium text-zinc-800 dark:text-zinc-200 leading-snug flex items-center gap-1.5 flex-wrap">
+                                      <span>{it.itemTitle || it.itemId}</span>
+                                      <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+                                        {isInternship ? "Internship" : "Full Course"}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             ) : (
                               <span className="text-zinc-400 italic">No line items</span>
